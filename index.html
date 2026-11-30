@@ -93,6 +93,7 @@ main { flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; padding-blo
 .tile:active { transform: scale(.97); }
 .tile .nm { font-weight: 700; line-height: 1.2; overflow-wrap: anywhere; }
 .tile .pr { font-size: .8rem; color: var(--muted); font-family: var(--f-num); }
+.tile .lt { font: 700 .8rem/1.2 var(--f-num); color: var(--accent); }
 .tile .q { position: absolute; top: 8px; right: 8px; min-width: 26px; height: 26px; border-radius: 13px; background: var(--accent); color: var(--accent-ink); font: 600 .85rem/26px var(--f-num); text-align: center; padding: 0 6px; }
 .search { border: 1px solid var(--line); background: var(--surface); border-radius: 12px; padding: 11px 14px; width: 100%; min-width: 0; }
 .srow { display: flex; gap: 8px; }
@@ -391,8 +392,9 @@ const S = {
 
 /* ---------- toast & sheets ---------- */
 let toastT;
-function toast(msg, ms = 2600, undo) {
+function toast(msg, ms = 2600, undo, more) {
   const t = $("#toast"); t.replaceChildren(el("span", null, msg)); t.hidden = false; clearTimeout(toastT);
+  (more || []).forEach(([lbl, fn]) => { const b = el("button", "toast-undo", lbl); b.onclick = () => { t.hidden = true; fn(); }; t.append(b); });
   if (undo) { const b = el("button", "toast-undo", "Annuler"); b.onclick = () => { undo(); t.hidden = true; }; t.append(b); }
   toastT = setTimeout(() => t.hidden = true, ms);
 }
@@ -519,8 +521,8 @@ function renderSaisie() {
   renderBonBar(mine);
   if (!S.client) return;
   $("#saisieHelp").textContent = mode === "vente"
-    ? "Scanne l'étiquette ou touche le produit, puis note la quantité, le poids et le lot envoyés à " + S.client + "."
-    : "Scanne l'étiquette ou touche le produit, puis note la quantité, le poids et le lot repris chez " + S.client + ".";
+    ? "Scanne ou touche le produit : il s'ajoute tout seul avec le lot en cours (écrit sur la case). Touche « Modifier » pour changer la quantité ou le lot."
+    : "Retour chez " + S.client + " : scanne ou touche le produit, il s'ajoute tout seul avec le lot en cours. Touche « Modifier » pour changer la quantité ou le lot.";
 
   const cats = categories(), wrap = $("#cats"); wrap.replaceChildren();
   if (S.cat !== "Tout" && !cats.includes(S.cat)) S.cat = "Tout";
@@ -533,7 +535,8 @@ function renderSaisie() {
     const b = el("button", "tile"); b.style.setProperty("--tc", `var(--t${(p.color || 0) % NCOLORS})`);
     b.append(el("span", "nm", p.name), el("span", "pr", [p.cat, p.unit === "kg" ? "au kilo" : "à l'unité"].filter(Boolean).join(" · ")));
     const c = counts.get(p.id); if (c) b.append(el("span", "q", qTxt(c)));
-    b.onclick = () => openEntry(p, null);
+    const cl = curLot(p); if (cl) b.append(el("span", "lt", "Lot " + cl));
+    b.onclick = () => quickAdd(p, null);
     g.append(b);
   });
 
@@ -639,17 +642,30 @@ function labelKg(p, code, perKg) {
   if (!(cents > 0) || !(pk > 0)) return null;
   return Math.round(cents * 1000 / pk) / 1000;
 }
-function openEntry(p, code, perKg) {
+/* the lot in use for this product (shared by all clients) */
+function curLot(p) { const act = activeLots(p.id), last = S.lastLots["*|" + p.id]; return act.includes(last) ? last : (act[0] || ""); }
+/* fast entry: when the lot is known (and the weight, for products sold by the kilo), save straight away, no validation */
+function quickAdd(p, code, perKg) {
   if (!S.client) { toast("Choisis d'abord le client", 3000); return; }
-  const kg = labelKg(p, code, perKg);
+  const lot = curLot(p), kg = labelKg(p, code, perKg);
+  if (!lot || (p.unit === "kg" && !kg)) { openEntry(p, code, perKg); return; }
+  const id = saveLine(p, code, 1, kg, lot); if (!id) return;
+  toast(LABEL[S.view] + " · " + p.name + " · lot " + lot + (kg ? " · " + kgTxt(kg) : " · 1"), 5000,
+    () => removeLine({ id, waiting: true }),
+    [["Modifier", () => { removeLine({ id, waiting: true }); openEntry(p, code, perKg, { qty: 1, kg, lot }); }]]);
+}
+function openEntry(p, code, perKg, pre) {
+  if (!S.client) { toast("Choisis d'abord le client", 3000); return; }
+  const kg = pre ? pre.kg : labelKg(p, code, perKg);
   $("#eQtyLbl").textContent = p.unit === "kg" ? "Nombre de pièces" : "Quantité";
-  if (!kg && /^2\d{12}$/.test(code || "") && p.unit === "kg") setTimeout(() => toast("Poids pas lisible sur cette étiquette : tape le poids. (Ajoute le prix au kilo du code dans Produits pour qu'il se mette tout seul.)", 6000), 300);
+  if (!pre && !kg && /^2\d{12}$/.test(code || "") && p.unit === "kg") setTimeout(() => toast("Poids pas lisible sur cette étiquette : tape le poids. (Ajoute le prix au kilo du code dans Produits pour qu'il se mette tout seul.)", 6000), 300);
   S.entry = { p, code: code || "" };
   $("#eTitle").textContent = p.name; $("#eTag").textContent = LABEL[S.view];
   $("#eInfo").textContent = S.client + (kg ? " · poids lu sur l'étiquette, à vérifier" : "");
   $("#eQty").value = "1"; $("#eKg").value = kg ? fr(kg, 3) : "";
   const act = activeLots(p.id), last = S.lastLots["*|" + p.id];
-  $("#eLot").value = act.includes(last) ? last : (act[0] || "");
+  $("#eLot").value = pre && pre.lot ? pre.lot : (act.includes(last) ? last : (act[0] || ""));
+  if (pre && pre.qty) $("#eQty").value = String(pre.qty).replace(".", ",");
   S.kpField = $("#eLot").value ? (kg ? "eQty" : "eKg") : "eLot";
   if (p.unit !== "kg" && !kg && $("#eLot").value) S.kpField = "eQty";
   openSheet("sEntry"); renderEntry();
@@ -685,18 +701,22 @@ $("#eOk").addEventListener("click", () => {
   const qty = num($("#eQty").value), kgv = num($("#eKg").value), lot = $("#eLot").value.trim().toUpperCase();
   if (!(qty > 0)) { S.kpField = "eQty"; renderEntry(); toast("Note la quantité"); return; }
   if (!lot) { S.kpField = "eLot"; renderEntry(); toast("Note le numéro de lot"); return; }
-  if (!S.db || S.readOnly) { toast("Non enregistré : cet appareil ne peut pas écrire.", 4000); return; }
-  const p = E.p, doc = { type: S.view, client: S.client, day: S.day, at: new Date().toISOString(), pid: p.id, name: p.name, cat: p.cat || "", qty, lot, by: S.uid || null };
+  const p = E.p, id = saveLine(p, E.code, qty, kgv, lot); if (!id) return;
+  S.entry = null; closeSheets(); $("#eQty").dataset.fresh = "1"; renderSaisie();
+  toast(LABEL[S.view] + " · " + p.name + " · lot " + lot + " · " + qTxt(qty) + (kgv > 0 ? " · " + kgTxt(kgv) : ""), 3500, () => removeLine({ id, waiting: true }));
+});
+function saveLine(p, code, qty, kgv, lot) {
+  if (!S.db || S.readOnly) { toast("Non enregistré : cet appareil ne peut pas écrire.", 4000); return null; }
+  const doc = { type: S.view, client: S.client, day: S.day, at: new Date().toISOString(), pid: p.id, name: p.name, cat: p.cat || "", qty, lot, by: S.uid || null };
   if (kgv > 0) doc.kg = Math.round(kgv * 1000) / 1000;
-  if (E.code) doc.code = E.code;
+  if (code) doc.code = code;
   S.lastLots["*|" + p.id] = lot; ls.set("cmd.lots", S.lastLots);
   if (!activeLots(p.id).includes(lot)) setActiveLots(p.id, activeLots(p.id).concat(lot));
   const id = S.day + "_" + rid();
-  S.outbox.push({ id, doc }); saveOutbox(); flush();
-  S.entry = null; closeSheets(); $("#eQty").dataset.fresh = "1"; renderSaisie();
+  S.outbox.push({ id, doc }); saveOutbox(); flush(); renderSaisie();
   if (navigator.vibrate) try { navigator.vibrate(30); } catch {}
-  toast(LABEL[doc.type] + " · " + p.name + " · lot " + lot + " · " + qTxt(qty) + (doc.kg ? " · " + kgTxt(doc.kg) : ""), 3500, () => removeLine({ id, waiting: true }));
-});
+  return id;
+}
 async function removeLine(r) {
   const i = S.outbox.findIndex(o => o.id === r.id);
   if (i >= 0) { S.outbox.splice(i, 1); saveOutbox(); }
@@ -772,7 +792,7 @@ function handleScan(code) {
   const key = /^2\d{12}$/.test(code) ? code.slice(0, 7) : code;
   const f = findCode(key);
   if (!f) { openScanPick(code, key); return; }
-  openEntry(f.p, code, f.price);
+  quickAdd(f.p, code, f.price);
 }
 /* ---------- camera scan: same codes as the Bluetooth scanner, read on the phone itself (works offline) ---------- */
 const CAM = { stream: null, timer: 0, busy: false, detector: null, zx: null, canvas: document.createElement("canvas"), onCode: null, last: "" };
@@ -867,7 +887,7 @@ function renderScanList() {
     const r = el("button", "prow"), sw = el("span", "sw"), pn = el("span", "pn", p.name);
     sw.style.background = `var(--t${(p.color || 0) % NCOLORS})`; if (p.cat) pn.append(el("small", null, p.cat));
     r.append(sw, pn);
-    r.onclick = () => { const sp = scanPending; scanPending = null; closeSheets(); if (!sp) return; linkEan(p, sp.key); openEntry(p, sp.code); };
+    r.onclick = () => { const sp = scanPending; scanPending = null; closeSheets(); if (!sp) return; linkEan(p, sp.key); quickAdd(p, sp.code); };
     box.append(r);
   });
 }
