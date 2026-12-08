@@ -683,6 +683,7 @@ function lieuClient(lieu) {
 const cap = s => String(s || "").toLowerCase().replace(/(^|[\s\-'])(\p{L})/gu, (m, a, b) => a + b.toUpperCase()).replace(/^Pf\b/, "PF");
 /* client choisi à la main pour un nom : retenu et réutilisé pour ses commandes des semaines suivantes (db "affectations") */
 const affKey = nom => slug("n " + nom);
+const lieuOf = o => { const l = cap(o.lieu) || "Sans lieu", c = lieuClient(o.lieu); return c ? c + " (" + l + ")" : l; };
 function clientFor(o) { return o.client || (S.affect[affKey(o.nom)] || {}).client || lieuClient(o.lieu) || cap(o.lieu) || "Commandes"; }
 function assignClient(o, name) {
   const def = lieuClient(o.lieu) || cap(o.lieu) || "Commandes";
@@ -796,19 +797,21 @@ function renderCommandes() {
   const list = $("#cList"); list.replaceChildren();
   if (!all.length) { list.append(el("div", "empty", "Aucune commande. Touche « Importer la feuille de commandes » et choisis le PDF.")); $("#cSub").textContent = ""; return; }
   const shown = all.filter(o => nq ? norm(o.nom + " " + o.lieu + " " + clientFor(o)).includes(nq) : o.day === S.cDay)
-    .sort((a, b) => a.day.localeCompare(b.day) || clientFor(a).localeCompare(clientFor(b), "fr") || a.nom.localeCompare(b.nom, "fr"));
+    .sort((a, b) => a.day.localeCompare(b.day) || lieuOf(a).localeCompare(lieuOf(b), "fr") || a.nom.localeCompare(b.nom, "fr"));
   const todo = shown.filter(o => !o.done && !o.absent).length;
   $("#cSub").textContent = nq ? shown.length + " trouvée(s)" : todo + " à préparer sur " + shown.filter(o => !o.absent).length;
   if (!shown.length) list.append(el("div", "empty", nq ? "Aucun client ne correspond." : "Aucune commande ce jour-là."));
   let lastHead = "";
   shown.forEach(o => {
-    const head = (nq ? dayLbl(o.day) + " · " : "") + clientFor(o) + (cap(o.lieu) !== clientFor(o) && o.lieu ? " (" + cap(o.lieu) + ")" : "");
+    /* la liste reste rangée comme sur la feuille (A la ferme, PF…, A livrer) ; le client choisi ne sert qu'au bilan */
+    const head = (nq ? dayLbl(o.day) + " · " : "") + lieuOf(o);
     if (head !== lastHead) { list.append(el("h3", "lieu", head)); lastHead = head; }
     const [cls, txt] = orderStatus(o);
     const c = el("button", "card ocard" + (o.done ? " done" : "") + (o.changed ? " chg" : ""));
     const top = el("div", "row"); top.style.cssText = "justify-content:space-between;align-items:center;gap:8px";
     const tg = el("span", "tag " + cls, txt); tg.style.flex = "none"; top.append(el("h3", null, o.nom), tg);
     c.append(top, el("span", "os", prepItems(o).join(" · ") || "(rien d'écrit)"));
+    { const d = lieuClient(o.lieu) || cap(o.lieu) || "Commandes", cl = clientFor(o); if (cl !== d) c.append(el("span", "om", "Client (bilan) : " + cl)); }
     if (o.tel) c.append(el("span", "om", "Tél. " + o.tel));
     c.onclick = () => openOrder(o.id);
     list.append(c);
