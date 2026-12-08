@@ -713,7 +713,8 @@ function prepItems(o) {
   /* « S/VIDE » écrit = sous vide, sinon (ou « pas s/vide ») = chaud ; chaque foie gras de la case sur sa ligne */
   if (o.fg) String(o.fg).split(/\s+(?=\d+\s*(?:FG|Kg)\b)/i).map(x => x.trim()).filter(Boolean)
     .forEach(f => a.push((/s\s*\/\s*vide/i.test(f) && !/pas\s+s\s*\/\s*vide/i.test(f) ? "Foie gras sous vide : " : "Foie gras chaud : ") + f));
-  (o.divers || []).forEach(d => a.push(d));
+  /* une ligne de la feuille coupée en deux (fin par « , » ou suite en minuscule) est recollée */
+  (o.divers || []).forEach(d => { const L = a.length && a[a.length - 1]; if (L && (/,\s*$/.test(L) || /^[a-zà-ÿ]/.test(d)) && !/^(Canards sans foie|Foie gras)/.test(L)) a[a.length - 1] = L + " " + d; else a.push(d); });
   return a;
 }
 const dayLbl = d => { const x = pDay(d); return JOURS[x.getDay()] + " " + x.getDate() + "/" + (x.getMonth() + 1); };
@@ -816,7 +817,10 @@ function renderCommandes() {
     const c = el("button", "card ocard" + (o.done ? " done" : "") + (o.changed ? " chg" : ""));
     const top = el("div", "row"); top.style.cssText = "justify-content:space-between;align-items:center;gap:8px";
     const tg = el("span", "tag " + cls, txt); tg.style.flex = "none"; top.append(el("h3", null, o.nom), tg);
-    c.append(top, el("span", "os", prepItems(o).join(" · ") || "(rien d'écrit)"));
+    const its = prepItems(o), ul = el("ul", "prep os");
+    if (!its.length) ul.append(el("li", null, "(rien d'écrit)"));
+    its.forEach(t => ul.append(el("li", null, t)));
+    c.append(top, ul);
     { const d = lieuClient(o.lieu) || cap(o.lieu) || "Commandes", cl = clientFor(o); if (cl !== d) c.append(el("span", "om", "Client (bilan) : " + cl)); }
     if (o.tel) c.append(el("span", "om", "Tél. " + o.tel));
     c.onclick = () => openOrder(o.id);
