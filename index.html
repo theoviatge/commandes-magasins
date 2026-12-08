@@ -740,7 +740,7 @@ $("#cFile").addEventListener("change", async e => {
   importOrders(res, f.name);
 });
 function importOrders(res, file) {
-  const now = new Date().toISOString(), seen = new Set(), days = new Set(res.orders.map(o => o.day).filter(Boolean));
+  const now = new Date().toISOString(), seen = new Set(), days = new Set(res.orders.map(o => o.day).filter(Boolean)), lieux = new Set(res.orders.map(o => o.lieu));
   let nNew = 0, nMod = 0, nModDone = 0, nGone = 0;
   const changedNames = [];
   res.orders.forEach(p => {
@@ -763,7 +763,7 @@ function importOrders(res, file) {
     setOrder(id, patch);
   });
   /* commandes de ces jours-là qui ne sont plus sur la feuille */
-  S.orders.filter(o => days.has(o.day) && !seen.has(o.id) && !o.absent).forEach(o => {
+  S.orders.filter(o => days.has(o.day) && lieux.has(o.lieu) && !seen.has(o.id) && !o.absent).forEach(o => {
     nGone++;
     const patch = { absent: true, updatedAt: now };
     if (o.done) { nModDone++; changedNames.push(o.nom); patch.changed = true; if (!o.changed) patch.prev = { canards: o.canards || "", autre: o.autre || "", fg: o.fg || "", divers: o.divers || [], tel: o.tel || "" }; }
