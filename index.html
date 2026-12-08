@@ -239,7 +239,10 @@ table.rec tr.pn td { font-weight: 700; padding-top: 12px; border-bottom: 0; font
     <section class="view" id="v-saisie">
       <div class="modehead"><h2 id="modeTitle">Vente</h2><span class="label" id="modeSub"></span></div>
       <div class="card cmdbox" id="cmdBox" hidden></div>
-      <div class="field" id="clientField"><span class="label">Client (magasin)</span><div class="cats clients" id="clientChips"></div></div>
+      <div class="field" id="clientField"><span class="label">Client (magasin)</span>
+        <div class="srow"><input type="search" class="search" id="clq" placeholder="Chercher un client (quelques lettres)" aria-label="Chercher un client" autocomplete="off"><button class="kbtn" data-vkb="clq" aria-label="Afficher le clavier" aria-pressed="false">⌨</button></div>
+        <div class="vkb" data-vkb-for="clq" data-upper hidden></div>
+        <div class="cats clients" id="clientChips"></div></div>
       <div class="field" id="addClientBox" hidden>
         <div class="srow"><input id="newClient" class="search" maxlength="40" placeholder="Nom du magasin" autocomplete="off"><button class="kbtn" data-vkb="newClient" aria-label="Afficher le clavier" aria-pressed="false">⌨</button></div>
         <div class="vkb" data-vkb-for="newClient" data-upper hidden></div>
@@ -508,14 +511,16 @@ function categories() { return [...new Set(S.products.map(p => p.cat).filter(Boo
 /* ---------- clients ---------- */
 function clientNames() { return [...new Set(S.clients.map(c => c.name).filter(Boolean))].sort((a, b) => a.localeCompare(b, "fr")); }
 function selectClient(name) {
-  S.client = name; ls.set("cmd.client", name);
+  S.client = name; ls.set("cmd.client", name); $("#clq").value = "";
   /* choosing a client puts today's date */
   if (S.day !== today()) { S.day = today(); subscribeLines(); }
   $("#addClientBox").hidden = true; renderSaisie();
 }
 function renderClients() {
   const box = $("#clientChips"); box.replaceChildren();
-  clientNames().forEach(n => { const b = el("button", null, n); b.setAttribute("aria-pressed", String(S.client === n)); b.onclick = () => selectClient(n); box.append(b); });
+  const cq = norm($("#clq").value), names = clientNames().filter(n => !cq || norm(n).includes(cq) || n === S.client);
+  if (cq && !names.length) box.append(el("span", "hint", "Aucun client avec « " + $("#clq").value + " »."));
+  names.forEach(n => { const b = el("button", null, n); b.setAttribute("aria-pressed", String(S.client === n)); b.onclick = () => selectClient(n); box.append(b); });
   const add = el("button", "add", "+ Nouveau client"); add.onclick = () => { const bx = $("#addClientBox"); bx.hidden = !bx.hidden; if (!bx.hidden) $("#newClient").focus(); }; box.append(add);
 }
 $("#newClientOk").addEventListener("click", async () => {
@@ -525,6 +530,7 @@ $("#newClientOk").addEventListener("click", async () => {
   const cl = { id: slug(n), name: n, pendingLocal: true }; S.clients.push(cl); ls.set("cmd.clients", S.clients); $("#newClient").value = ""; selectClient(n);
   syncClients();
 });
+$("#clq").addEventListener("input", () => renderClients());
 $("#newClient").addEventListener("keydown", e => { if (e.key === "Enter") $("#newClientOk").click(); });
 $("#day").addEventListener("change", e => { const v = e.target.value || today(); if (v !== S.day) { S.day = v; subscribeLines(); } renderSaisie(); });
 
