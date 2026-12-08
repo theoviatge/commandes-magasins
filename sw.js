@@ -1,5 +1,5 @@
 /* Commandes magasins : garde l'appli sur le téléphone pour l'ouvrir sans réseau. */
-const VERSION = "cm-v13";
+const VERSION = "cm-v14";
 const SHELL = ["./", "index.html", "manifest.webmanifest", "icon-192.png", "icon-512.png", "icon-180.png", "zxing.min.js", "commande-parse.js", "pdfjs.min.js", "pdfjs.worker.min.js"];
 
 self.addEventListener("install", e => {
