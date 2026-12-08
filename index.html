@@ -682,7 +682,7 @@ function prepItems(o) {
   const a = [];
   if (o.canards) a.push("Canards sans foie : " + o.canards);
   if (o.autre) a.push(o.autre);
-  if (o.fg) a.push("Foie gras : " + o.fg);
+  if (o.fg) a.push((/s\s*\/\s*vide/i.test(o.fg) && !/pas\s+s\s*\/\s*vide/i.test(o.fg) ? "Foie gras sous vide : " : "Foie gras chaud : ") + o.fg);
   (o.divers || []).forEach(d => a.push(d));
   return a;
 }
