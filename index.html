@@ -361,7 +361,7 @@ table.rec tr.pn td { font-weight: 700; padding-top: 12px; border-bottom: 0; font
     <button class="btn primary" id="oGo">Préparer : scanner les produits</button>
     <button class="btn" id="oDone">Marquer la commande prête</button>
     <div class="card"><h3>Déjà scanné pour cette commande</h3><div class="list" id="oScanned"></div></div>
-    <div class="field"><label class="label" for="oClient">Rangée dans le client</label><select id="oClient"></select></div>
+    <div class="field"><label class="label" for="oClient">Rangée dans le client (retenu pour les semaines suivantes)</label><select id="oClient"></select></div>
     <div class="field" id="oNewBox" hidden>
       <div class="srow"><input id="oNew" class="search" maxlength="40" placeholder="Nom du nouveau client" autocomplete="off"><button class="kbtn" data-vkb="oNew" aria-label="Afficher le clavier" aria-pressed="false">⌨</button></div>
       <div class="vkb" data-vkb-for="oNew" data-upper hidden></div>
@@ -436,7 +436,7 @@ const S = {
   view: "vente", client: ls.get("cmd.client", ""), day: today(), cat: "Tout", q: "",
   lastLots: ls.get("cmd.lots", {}), lots: ls.get("cmd.activeLots", {}), outbox: ls.get("cmd.outbox", []), offline: false, flushing: false, pending: 0,
   entry: null, kpField: "eQty", openGrp: null, editing: null, pColor: 0, pq: "",
-  cmd: null, cDay: "", cq: "", orders: [], cOpen: null,
+  cmd: null, affect: {}, cDay: "", cq: "", orders: [], cOpen: null,
   bPeriod: "semaine", bRef: today(), bClient: "", bLines: [], bLoading: false, bSeq: 0
 };
 
@@ -681,7 +681,23 @@ function lieuClient(lieu) {
   return "";
 }
 const cap = s => String(s || "").toLowerCase().replace(/(^|[\s\-'])(\p{L})/gu, (m, a, b) => a + b.toUpperCase()).replace(/^Pf\b/, "PF");
-function clientFor(o) { return o.client || lieuClient(o.lieu) || cap(o.lieu) || "Commandes"; }
+/* client choisi à la main pour un nom : retenu et réutilisé pour ses commandes des semaines suivantes (db "affectations") */
+const affKey = nom => slug("n " + nom);
+function clientFor(o) { return o.client || (S.affect[affKey(o.nom)] || {}).client || lieuClient(o.lieu) || cap(o.lieu) || "Commandes"; }
+function assignClient(o, name) {
+  const def = lieuClient(o.lieu) || cap(o.lieu) || "Commandes";
+  if (norm(o.nom) === "sans nom") { setOrder(o.id, { client: name === def ? "" : name }); return; }
+  if (o.client) setOrder(o.id, { client: "" });
+  const k = affKey(o.nom);
+  if (name === def) S.db.collection("affectations").doc(k).delete();
+  else S.db.collection("affectations").doc(k).set({ nom: o.nom, client: name, at: new Date().toISOString() });
+}
+function subscribeAffect() {
+  S.db.collection("affectations").limit(5000).onSnapshot(snap => {
+    const m = {}; snap.docs.forEach(d => { const x = d.data(); if (x && typeof x.client === "string") m[d.id] = x; });
+    S.affect = m; renderCommandes(); if (!$("#sCmd").hidden && S.cOpen) renderOrder();
+  }, () => {});
+}
 const sigOf = o => JSON.stringify([o.canards || "", o.autre || "", o.fg || "", (o.divers || []).join("|"), o.tel || ""]);
 function prepItems(o) {
   const a = [];
@@ -838,9 +854,9 @@ $("#oNewOk").onclick = () => {
   const n = $("#oNew").value.trim().replace(/\s+/g, " "); if (!n) { $("#oNew").focus(); return; }
   let name = clientNames().find(x => norm(x) === norm(n));
   if (!name) { name = n; S.clients.push({ id: slug(n), name: n, pendingLocal: true }); ls.set("cmd.clients", S.clients); syncClients(); }
-  $("#oNew").value = ""; setOrder(o.id, { client: name }); renderOrder(); renderCommandes(); toast("Commande rangée dans " + name);
+  $("#oNew").value = ""; assignClient(o, name); renderOrder(); renderCommandes(); toast(o.nom + " sera rangé dans " + name + ", aussi les semaines suivantes", 4000);
 };
-$("#oClient").onchange = e => { if (e.target.value === "__new__") { $("#oNewBox").hidden = false; $("#oNew").focus(); return; } const o = orderById(S.cOpen); if (!o) return; const def = lieuClient(o.lieu) || cap(o.lieu); setOrder(o.id, { client: e.target.value === def ? "" : e.target.value }); };
+$("#oClient").onchange = e => { if (e.target.value === "__new__") { $("#oNewBox").hidden = false; $("#oNew").focus(); return; } const o = orderById(S.cOpen); if (!o) return; assignClient(o, e.target.value); renderCommandes(); toast(o.nom + " → " + e.target.value + " (retenu pour les semaines suivantes)", 4000); };
 $("#oDone").onclick = () => { const o = orderById(S.cOpen); if (!o) return; setOrder(o.id, o.done ? { done: false, doneAt: null } : { done: true, doneAt: new Date().toISOString() }); renderOrder(); renderCommandes(); };
 $("#oDel").onclick = e => armed(e.currentTarget, "Toucher encore pour supprimer", () => { const o = orderById(S.cOpen); if (!o) return; S.db.collection("commandes").doc(o.id).delete(); S.cOpen = null; closeSheets(); toast("Commande supprimée"); });
 $("#oGo").onclick = () => {
@@ -1650,7 +1666,7 @@ async function boot() {
   await loadStore(); seedProducts();
   if (setupFromLink()) setTimeout(() => toast("Synchro réglée sur ce téléphone, récupération des clients et produits…", 4000), 300);
   S.db = localDb; S.downloads = localDownloads; S.uid = ST.device; S.dbState = "ok";
-  subscribeProducts(); subscribeClients(); subscribeLots(); subscribeLines(); subscribeOrders(); renderAll(); flush(); syncClients();
+  subscribeProducts(); subscribeClients(); subscribeLots(); subscribeLines(); subscribeOrders(); subscribeAffect(); renderAll(); flush(); syncClients();
   if (!ST.url) showBanner("Appli prête, tout est gardé sur ce téléphone. Pour partager entre téléphones, touche « Synchro à régler » en haut.");
   scheduleSync(500);
 }
