@@ -295,6 +295,8 @@ table.rec tr.pn td { font-weight: 700; padding-top: 12px; border-bottom: 0; font
       <div class="srow"><input type="search" class="search" id="cq" placeholder="Chercher un client" aria-label="Chercher un client" autocomplete="off"><button class="kbtn" data-vkb="cq" aria-label="Afficher le clavier" aria-pressed="false">⌨</button></div>
       <div class="vkb" data-vkb-for="cq" data-upper hidden></div>
       <div class="list" id="cList"></div>
+      <button class="btn" id="cXlsx">Exporter ce jour avec poids et prix (Excel)</button>
+      <p class="hint">Un fichier avec le détail par client (produit, lot, poids, prix) et le total de chacun, à envoyer pour te faire payer.</p>
     </section>
 
     <section class="view" id="v-bilan" hidden>
@@ -518,12 +520,15 @@ function isSaisie() { return S.view === "vente" || S.view === "retour"; }
 function setView(v) {
   S.view = v;
   $$("nav.tabs button").forEach(b => { if (b.dataset.view === v) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current"); });
+  const backTo = v === "commandes" ? S.cmd : null;
   if (v !== "vente") S.cmd = null;
   $("#v-saisie").hidden = !isSaisie(); $("#v-bilan").hidden = v !== "bilan"; $("#v-produits").hidden = v !== "produits"; $("#v-commandes").hidden = v !== "commandes";
   document.body.classList.toggle("retour", v === "retour"); closeSheets(); $("#bonbar").hidden = !isSaisie() || !S.client;
   $("#main").scrollTop = 0; S.openGrp = null;
   if (v === "bilan") { if (!S.bClient && S.client) S.bClient = ""; loadBilan(); }
   renderAll();
+  /* au retour d'une commande, la liste se replace sur cette commande au lieu du haut de la page */
+  if (backTo) { const c = document.querySelector('#cList [data-id="' + backTo + '"]'); if (c) c.scrollIntoView({ block: "center" }); }
 }
 $$("nav.tabs button").forEach(b => b.addEventListener("click", () => setView(b.dataset.view)));
 
@@ -817,7 +822,9 @@ function renderCommandes() {
     const b = el("button", "cmdwarn", "⚠ " + chg.length + (chg.length > 1 ? " commandes déjà préparées ont changé : " : " commande déjà préparée a changé : ") + chg.map(o => o.nom + " (" + dayLbl(o.day) + ")").join(", ") + ". Touche pour voir.");
     b.onclick = () => openOrder(chg[0].id); warn.append(b);
   }
-  const days = [...new Set(all.map(o => o.day).filter(Boolean))].sort();
+  /* les jours avant hier sont rangés dans « Anciennes » (rien n'est effacé : la recherche les retrouve toujours) */
+  const allDays = [...new Set(all.map(o => o.day).filter(Boolean))].sort(), hier = dayOf(new Date(Date.now() - 86400000));
+  const old = allDays.filter(d => d < hier), days = S.cOld ? allDays : allDays.filter(d => d >= hier);
   if (S.cDay && !days.includes(S.cDay)) S.cDay = "";
   if (!S.cDay && days.length) S.cDay = days.includes(today()) ? today() : (days.find(d => d >= today()) || days[days.length - 1]);
   const dw = $("#cDays"); dw.replaceChildren();
@@ -826,6 +833,7 @@ function renderCommandes() {
     const b = el("button", null, dayLbl(d) + (list.length ? " · " + (left ? left + " à faire" : "tout prêt ✓") : ""));
     b.setAttribute("aria-pressed", String(S.cDay === d)); b.onclick = () => { S.cDay = d; renderCommandes(); }; dw.append(b);
   });
+  if (old.length) { const b = el("button", null, S.cOld ? "Cacher les anciennes" : "Anciennes (" + old.length + " jour" + (old.length > 1 ? "s" : "") + ")"); b.onclick = () => { S.cOld = !S.cOld; S.cDay = ""; renderCommandes(); }; dw.append(b); }
   const nq = norm(S.cq);
   const list = $("#cList"); list.replaceChildren();
   if (!all.length) { list.append(el("div", "empty", "Aucune commande. Touche « Importer la feuille de commandes » et choisis le PDF.")); $("#cSub").textContent = ""; return; }
@@ -849,7 +857,7 @@ function renderCommandes() {
     c.append(top, ul);
     { const d = lieuClient(o.lieu) || cap(o.lieu) || "Commandes", cl = clientFor(o); if (cl !== d) c.append(el("span", "om", "Client (bilan) : " + cl)); }
     if (o.tel) c.append(el("span", "om", "Tél. " + o.tel));
-    c.onclick = () => openOrder(o.id);
+    c.dataset.id = o.id; c.onclick = () => openOrder(o.id);
     list.append(c);
   });
 }
@@ -1525,6 +1533,51 @@ $("#bXlsx").onclick = async () => {
   const blob = xlsxBlob(sheets);
   const fn = (P.name ? P.name + (S.bClient ? " - " + S.bClient.replace(/[\\/:*?"<>|]/g, " ") : "") : ["bilan", P.file, S.bClient ? slug(S.bClient) : ""].filter(Boolean).join("_")) + ".xlsx";
   try { await S.downloads.save({ filename: fn, data: blob }); }
+  catch (e) { if (e && e.code !== "declined") toast("Téléchargement impossible ici"); }
+};
+
+/* ---------- export d'un jour de commandes avec poids et prix, pour se faire payer ---------- */
+/* prix COOPEF à la pièce (bocaux, cuisses à l'unité), en euros, d'après le bon de précommande Noël 2026 (copie dans le dossier projet : tarifs/tarif-coopef-noel-2026.csv) */
+const PRICE_U_COOPEF = {"plat-pintade-farcie-au-foie-gras-700-g":16.90,"conf-cuisses-confites-x2-590-g":8.95,"conf-cuisses-confites-x4-950-g":16.90,"conf-magrets-confits-x2-590-g":15.90,"conf-gesiers-de-canard-confits-200-g":4.95,"conf-gesiers-de-canard-confits-400-g":8.95,"plat-magret-fourre-au-foie-gras-550-g":16.90,"entr-rillettes-de-canard-au-foie-gras-180-g":7.75,"cana-cuisse-de-canard-confite":3.70,"entr-pate-de-canard-au-foie-gras-180-g":7.75,"foie-foie-de-canard-entier-100-g":12.20,"foie-foie-de-canard-entier-200-g":21.20,"foie-foie-de-canard-entier-350-g":35.25,"foie-foie-de-canard-entier-500-g":48.50};
+const r2 = x => Math.round(x * 100) / 100;
+/* prix d'une ligne scannée : celui de l'étiquette de balance, sinon poids × prix au kilo, sinon prix à la pièce */
+function linePrice(l, coop) {
+  const kg = l.kg || 0, qty = l.qty || 1;
+  if (/^2\d{12}$/.test(l.code || "")) { const e = parseInt(l.code.slice(7, 12), 10) / 100; if (e > 0) return { unit: kg ? fr(e / kg, 2) + " €/kg" : "", amount: r2(e) }; }
+  const pk = ((coop ? PRICE_KG_COOPEF[l.pid] : 0) || PRICE_KG[l.pid] || 0) / 100;
+  if (kg && pk) return { unit: fr(pk, 2) + " €/kg", amount: r2(kg * pk) };
+  const pu = coop ? PRICE_U_COOPEF[l.pid] : 0;
+  if (pu) return { unit: fr(pu, 2) + " €/pièce", amount: r2(pu * qty) };
+  return { unit: "", amount: null };
+}
+$("#cXlsx").onclick = async () => {
+  const day = S.cDay; if (!day) { toast("Choisis d'abord un jour", 3000); return; }
+  const orders = S.orders.filter(o => o.day === day && !o.absent).sort((a, b) => lieuOf(a).localeCompare(lieuOf(b), "fr") || a.nom.localeCompare(b.nom, "fr"));
+  if (!orders.length) { toast("Aucune commande ce jour-là", 3000); return; }
+  const dl = pDay(day).toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+  const det = [["Commandes du " + dl + " · poids et prix"], [], ["Client", "Produit", "Lot", "Quantité", "Poids (kg)", "Prix", "Montant (€)"]], dB = [0, 2];
+  const rec = [["Récapitulatif du " + dl], [], ["Lieu", "Client", "Produits", "Poids (kg)", "Montant (€)", "État"]], rB = [0, 2];
+  let tot = 0, totKg = 0, missing = 0, lastLieu = "";
+  orders.forEach(o => {
+    const coop = /coopef/.test(norm(o.lieu + " " + clientFor(o))), ls_ = orderLines(o.id).sort((a, b) => (a.at || "").localeCompare(b.at || ""));
+    if (lieuOf(o) !== lastLieu) { lastLieu = lieuOf(o); dB.push(det.length); det.push([lastLieu]); }
+    let ct = 0, ck = 0, cm = 0, n = 0;
+    if (!ls_.length) det.push([o.nom, "(rien de scanné)"]);
+    ls_.forEach(l => {
+      const P = linePrice(l, coop); n += l.qty || 1; ck += l.kg || 0;
+      if (P.amount == null) { cm++; missing++; } else ct += P.amount;
+      det.push([o.nom, l.name, String(l.lot || ""), l.qty || 1, l.kg ? Math.round(l.kg * 1000) / 1000 : null, P.unit || "prix à compléter", P.amount]);
+    });
+    if (ls_.length) { dB.push(det.length); det.push(["Total " + o.nom, "", "", n, ck ? Math.round(ck * 1000) / 1000 : null, cm ? cm + " sans prix" : "", r2(ct)]); }
+    det.push([]);
+    tot += ct; totKg += ck;
+    rec.push([lieuOf(o), o.nom, n, ck ? Math.round(ck * 1000) / 1000 : null, ls_.length ? r2(ct) : null, (o.done ? "Prête" : ls_.length ? "En cours" : "À préparer") + (cm ? " · " + cm + " sans prix" : "")]);
+  });
+  dB.push(det.length); det.push(["TOTAL", "", "", null, totKg ? Math.round(totKg * 1000) / 1000 : null, missing ? missing + " sans prix" : "", r2(tot)]);
+  rec.push([]); rB.push(rec.length); rec.push(["TOTAL", "", null, totKg ? Math.round(totKg * 1000) / 1000 : null, r2(tot), missing ? missing + " produit(s) sans prix" : ""]);
+  const blob = xlsxBlob([{ name: "Récap", rows: rec, bold: rB, cols: [22, 30, 10, 12, 13, 26] }, { name: "Détail", rows: det, bold: dB, cols: [28, 36, 10, 10, 12, 16, 13] }]);
+  const fn = "Commandes " + day.split("-").reverse().join("-") + " avec prix.xlsx";
+  try { await S.downloads.save({ filename: fn, data: blob }); if (missing) toast(missing + " produit(s) sans prix dans le fichier : complète-les à la main", 6000); }
   catch (e) { if (e && e.code !== "declined") toast("Téléchargement impossible ici"); }
 };
 
