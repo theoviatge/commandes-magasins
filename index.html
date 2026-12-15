@@ -936,9 +936,16 @@ function renderLotChoices() {
 }
 /* prix au kilo de la caisse, servent seulement à retrouver le poids écrit dans l'étiquette de balance (jamais affichés) */
 const PRICE_KG = {"char-talon-de-jambon-blanc":1095,"cana-aiguillettes-de-canard":2500,"cana-canard-sans-foie":550,"cana-cote-de-canard":2500,"cana-cou-farci-au-foie-gras":7000,"cana-foie-gras-frais-deveine":5200,"cana-foie-gras-frais":4700,"cana-foie-gras-mi-cuit-boule":8900,"cana-foie-gras-mi-cuit-tranche":9900,"cana-foie-gras-mi-cuit":8900,"cana-friton-de-canard":1995,"cana-gesiers-de-canard-confits":2400,"cana-magret-frais":2300,"cana-rillettes-de-canard":1995,"cana-steak-de-canard":2500,"char-andouilles":970,"char-boudin-a-la-viande":980,"char-carbonnade":1400,"char-chair-a-saucisse":895,"char-chipolatas-sechees":2500,"char-chipolatas":1160,"char-confit-de-cochon":1095,"char-coppa":2995,"char-cotelettes-de-porc":995,"char-filet-mignon":1800,"char-galantine-de-volaille":1550,"char-jambon-blanc":1900,"char-jambon-de-pays-en-tranche":2500,"char-jambon-de-pays-entier-avec-os":1000,"char-jambon-de-pays-entier-desosse":1450,"char-jarret-de-porc":600,"char-joue-de-porc-confit":2295,"char-langue-de-porc-confit":1695,"char-magret-seche-entier":3995,"char-magret-seche-pretranche":5300,"char-pate-de-campagne":1090,"char-pate-de-canard":1630,"char-pate-de-porc-au-foie-gras":2000,"char-pied-de-porc":130,"char-poitrine-de-porc-tranchee":1200,"char-preparation-type-merguez-sechees":2500,"char-preparation-type-merguez":1160,"char-quart-de-jambon-de-pays":1950,"char-roti-de-porc":1095,"char-saucisse-de-canard":1500,"char-saucisse-de-porc-au-foie-gras":1710,"char-saucisse-pur-porc-fine":1160,"char-saucisse-pur-porc":995,"char-saucisse-seche-de-canard":2500,"char-saucisse-seche-de-foie":2200,"char-saucisse-seche-de-porc":2200,"char-saucisson-de-canard":2500,"char-saucisson-de-porc":2300,"char-talon-de-jambon-de-pays":1160,"char-travers-de-porc":850,"char-ventreche-plate-ou-roulee":1895,"noel-chapon-eviscere-avec-abats":1395,"noel-oie-evisceree-avec-abats":1430,"noel-roti-de-chapon-farci":2995,"noel-roti-de-magrets-fourre-au-foie-gras":2995,"vola-blanc-de-poulet":2090,"vola-cane-evisceree-avec-abats":865,"vola-cuisse-de-pintade":1690,"vola-cuisse-de-poulet":1250,"vola-pintade-evisceree-avec-abats":1095,"vola-poulet-eviscere-avec-abats":795,"vola-supreme-de-pintade":2090};
+/* tarifs COOPEF (Noël 2026) : leurs étiquettes sont faites à leurs prix, donc le poids se lit avec ces prix-là quand le client ou la commande est COOPEF */
+const PRICE_KG_COOPEF = {"vola-pintade-evisceree-avec-abats":1030,"vola-cane-evisceree-avec-abats":810,"noel-oie-evisceree-avec-abats":1340,"noel-chapon-eviscere-avec-abats":1310,"noel-roti-de-chapon-farci":2810,"noel-roti-de-magrets-fourre-au-foie-gras":2810,"cana-foie-gras-frais":5160,"cana-foie-gras-frais-deveine":5630,"cana-foie-gras-mi-cuit":8355,"cana-foie-gras-mi-cuit-boule":8355,"cana-foie-gras-mi-cuit-tranche":9290,"cana-cou-farci-au-foie-gras":6570,"cana-magret-frais":2160,"cana-gesiers-de-canard-confits":2250,"char-pate-de-porc-au-foie-gras":1880,"char-saucisse-seche-de-canard":2525,"char-magret-seche-entier":3750,"char-magret-seche-pretranche":4975};
+function isCoopef() {
+  const o = S.cmd ? orderById(S.cmd) : null;
+  return /coopef/.test(norm((S.client || "") + " " + (o ? o.lieu + " " + clientFor(o) : "")));
+}
+function coopefPk(p) { return isCoopef() ? PRICE_KG_COOPEF[p.id] || 0 : 0; }
 function labelKg(p, code, perKg) {
   if (!/^2\d{12}$/.test(code || "")) return null;
-  const cents = parseInt(code.slice(7, 12), 10), pk = perKg || p.price || PRICE_KG[p.id] || 0;
+  const cents = parseInt(code.slice(7, 12), 10), pk = coopefPk(p) || perKg || p.price || PRICE_KG[p.id] || 0;
   if (!(cents > 0) || !(pk > 0)) return null;
   return Math.round(cents * 1000 / pk) / 1000;
 }
@@ -950,7 +957,7 @@ function quickAdd(p, code, perKg) {
   const lot = curLot(p), kg = labelKg(p, code, perKg);
   if (!lot || (p.unit === "kg" && !kg)) { openEntry(p, code, perKg); return; }
   const id = saveLine(p, code, 1, kg, lot); if (!id) return;
-  toast(offCmd(p) + LABEL[S.view] + " · " + p.name + " · lot " + lot + (kg ? " · " + kgTxt(kg) : " · 1"), offCmd(p) ? 8000 : 5000,
+  toast(offCmd(p) + LABEL[S.view] + " · " + p.name + " · lot " + lot + (kg ? " · " + kgTxt(kg) + (coopefPk(p) ? " (tarif COOPEF)" : "") : " · 1"), offCmd(p) ? 8000 : 5000,
     () => removeLine({ id, waiting: true }),
     [["Modifier", () => { removeLine({ id, waiting: true }); openEntry(p, code, perKg, { qty: 1, kg, lot }); }]]);
 }
@@ -961,7 +968,7 @@ function openEntry(p, code, perKg, pre) {
   if (!pre && !kg && /^2\d{12}$/.test(code || "") && p.unit === "kg") setTimeout(() => toast("Poids pas lisible sur cette étiquette : tape le poids. (Ajoute le prix au kilo du code dans Produits pour qu'il se mette tout seul.)", 6000), 300);
   S.entry = { p, code: code || "" };
   $("#eTitle").textContent = p.name; $("#eTag").textContent = LABEL[S.view];
-  $("#eInfo").textContent = S.client + (kg ? " · poids lu sur l'étiquette, à vérifier" : "");
+  $("#eInfo").textContent = S.client + (kg ? " · poids lu sur l'étiquette" + (coopefPk(p) ? " (tarif COOPEF)" : "") + ", à vérifier" : "");
   $("#eQty").value = "1"; $("#eKg").value = kg ? fr(kg, 3) : "";
   const act = activeLots(p.id), last = S.lastLots["*|" + p.id];
   $("#eLot").value = pre && pre.lot ? pre.lot : (act.includes(last) ? last : (act[0] || ""));
