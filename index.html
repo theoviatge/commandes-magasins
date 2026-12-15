@@ -817,7 +817,9 @@ function renderCommandes() {
     const b = el("button", "cmdwarn", "⚠ " + chg.length + (chg.length > 1 ? " commandes déjà préparées ont changé : " : " commande déjà préparée a changé : ") + chg.map(o => o.nom + " (" + dayLbl(o.day) + ")").join(", ") + ". Touche pour voir.");
     b.onclick = () => openOrder(chg[0].id); warn.append(b);
   }
-  const days = [...new Set(all.map(o => o.day).filter(Boolean))].sort();
+  /* les jours avant hier sont rangés dans « Anciennes » (rien n'est effacé : la recherche les retrouve toujours) */
+  const allDays = [...new Set(all.map(o => o.day).filter(Boolean))].sort(), hier = dayOf(new Date(Date.now() - 86400000));
+  const old = allDays.filter(d => d < hier), days = S.cOld ? allDays : allDays.filter(d => d >= hier);
   if (S.cDay && !days.includes(S.cDay)) S.cDay = "";
   if (!S.cDay && days.length) S.cDay = days.includes(today()) ? today() : (days.find(d => d >= today()) || days[days.length - 1]);
   const dw = $("#cDays"); dw.replaceChildren();
@@ -826,6 +828,7 @@ function renderCommandes() {
     const b = el("button", null, dayLbl(d) + (list.length ? " · " + (left ? left + " à faire" : "tout prêt ✓") : ""));
     b.setAttribute("aria-pressed", String(S.cDay === d)); b.onclick = () => { S.cDay = d; renderCommandes(); }; dw.append(b);
   });
+  if (old.length) { const b = el("button", null, S.cOld ? "Cacher les anciennes" : "Anciennes (" + old.length + " jour" + (old.length > 1 ? "s" : "") + ")"); b.onclick = () => { S.cOld = !S.cOld; S.cDay = ""; renderCommandes(); }; dw.append(b); }
   const nq = norm(S.cq);
   const list = $("#cList"); list.replaceChildren();
   if (!all.length) { list.append(el("div", "empty", "Aucune commande. Touche « Importer la feuille de commandes » et choisis le PDF.")); $("#cSub").textContent = ""; return; }
