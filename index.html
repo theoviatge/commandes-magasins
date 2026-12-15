@@ -217,6 +217,31 @@ table.rec tr.pn td { font-weight: 700; padding-top: 12px; border-bottom: 0; font
 .prep { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 4px; }
 .prep li { font-size: 1rem; }
 .diff { background: #fde3e0; border-radius: 10px; padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; }
+.prog { display: flex; flex-direction: column; gap: 6px; }
+.progsum { font-weight: 800; color: var(--muted); }
+.progsum.ok { color: #2f7d4f; }
+.pitem { border-radius: 10px; padding: 8px 10px; background: var(--stripe, #f2f2f2); border-left: 5px solid var(--muted); }
+.pitem.part { border-left-color: var(--money); }
+.pitem.ok { border-left-color: #2f7d4f; background: rgb(47 125 79 / .16); }
+.pitem.over, .pitem.bad { border-left-color: var(--danger); background: rgb(200 60 50 / .14); }
+.pitem.bad .ptop { font-weight: 800; color: var(--danger); }
+.pitem.hl { outline: 3px solid var(--accent); }
+.ptop { display: flex; gap: 8px; align-items: baseline; justify-content: space-between; }
+.ptxt { font-size: 1rem; }
+.pbadge { white-space: nowrap; font-size: 1.05rem; }
+.pitem.ok .pbadge { color: #2f7d4f; }
+.pitem.over .pbadge { color: var(--danger); }
+.pline { font-size: .85rem; color: var(--ink); opacity: .8; margin-top: 2px; }
+.salert { position: fixed; inset: 0; z-index: 60; display: flex; align-items: center; justify-content: center; padding: 20px; background: rgb(0 0 0 / .55); }
+.salert .scard { background: var(--bg); border-radius: 18px; padding: 22px 18px; max-width: 440px; width: 100%; display: flex; flex-direction: column; gap: 12px; text-align: center; border: 6px solid; }
+.salert.bad .scard { border-color: var(--danger); }
+.salert.ok .scard { border-color: #2f7d4f; }
+.salert h2 { margin: 0; font: 900 1.6rem/1.1 var(--f-display); }
+.salert.bad h2 { color: var(--danger); }
+.salert.ok h2 { color: #2f7d4f; }
+.salert p { margin: 0; font-size: 1.1rem; font-weight: 700; }
+.salert .row { justify-content: center; flex-wrap: wrap; }
+.salert .btn.danger { background: var(--danger); color: #fff; }
 .cmdbox { border: 2px solid var(--accent); }
 </style>
 
@@ -360,7 +385,7 @@ table.rec tr.pn td { font-weight: 700; padding-top: 12px; border-bottom: 0; font
     <div class="sheet-head"><h2 id="oTitle">Commande</h2><button class="x" data-close aria-label="Fermer">×</button></div>
     <p class="hint" id="oSub"></p>
     <div id="oDiff"></div>
-    <div class="card"><h3>À préparer</h3><ul class="prep" id="oPrep"></ul><p class="hint" id="oTel"></p></div>
+    <div class="card"><h3>À préparer</h3><div id="oPrep"></div><p class="hint" id="oTel"></p></div>
     <button class="btn primary" id="oGo">Préparer : scanner les produits</button>
     <button class="btn" id="oDone">Marquer la commande prête</button>
     <div class="card"><h3>Déjà scanné pour cette commande</h3><div class="list" id="oScanned"></div></div>
@@ -406,6 +431,7 @@ table.rec tr.pn td { font-weight: 700; padding-top: 12px; border-bottom: 0; font
 </div>
 
 <div class="toast" id="toast" hidden role="status"></div>
+<div class="salert" id="scanAlert" hidden role="alertdialog"></div>
 
 <script src="commande-parse.js"></script>
 <script>
@@ -654,13 +680,12 @@ $("#bonFinish").onclick = e => {
   const mine = curLines(); if (!mine.length) return;
   armed(e.currentTarget, "Toucher encore pour terminer", () => {
     if (!S.db || S.readOnly) { toast("Non enregistré : cet appareil ne peut pas écrire.", 4000); return; }
+    const o = S.cmd ? orderById(S.cmd) : null; if (o) { finishOrder(o, false); return; }
     const lines = []; groups(mine).forEach(P => P.lots.forEach(L => lines.push({ name: P.name, lot: L.lot, q: L.q, kg: Math.round(L.kg * 1000) / 1000 })));
     const id = S.day + "_" + rid();
     const bon = { type: S.view, client: S.client, day: S.day, closedAt: new Date().toISOString(), ids: mine.map(l => l.id), lines, by: S.uid || null };
-    const o = S.cmd ? orderById(S.cmd) : null; if (o) { bon.cmd = o.id; bon.cmdNom = o.nom; }
     S.outbox.push({ id, col: "bons", doc: bon });
     saveOutbox(); flush(); S.openGrp = null; closeSheets();
-    if (o) { setOrder(o.id, { done: true, doneAt: new Date().toISOString() }); toast("Commande prête · " + o.nom, 3500); S.cOpen = null; setView("commandes"); return; }
     renderSaisie();
     toast("Bon terminé · " + S.client + ". Le suivant commence vide.", 3500);
   });
@@ -780,7 +805,8 @@ function orderStatus(o) {
   if (o.changed) return ["bad", o.absent ? "Retirée après préparation" : "Modifiée après préparation"];
   if (o.absent) return ["off", "N'est plus sur la feuille"];
   if (o.done) return ["ok", "Prête ✓"];
-  const n = orderLines(o.id).length; return ["todo", n ? "En cours · " + n + " scanné" + (n > 1 ? "s" : "") : "À préparer"];
+  const L = orderLines(o.id); if (!L.length) return ["todo", "À préparer"];
+  const P = orderProgress(o, L); return ["todo", "En cours · " + (P.nAll ? P.nDone + "/" + P.nAll + " lignes" : L.length + " scanné" + (L.length > 1 ? "s" : "")) + (P.extra.length ? " · ⚠ " + P.extra.length + " hors commande" : "")];
 }
 function renderCommandes() {
   if (S.view !== "commandes") return;
@@ -846,9 +872,7 @@ function renderOrder() {
     if (o.changed) { const ok = el("button", "btn", "C'est vu, j'ai corrigé"); ok.onclick = () => setOrder(o.id, { changed: false, prev: null }); d.append(ok); }
     df.append(d);
   }
-  const ul = $("#oPrep"); ul.replaceChildren();
-  const items = prepItems(o); if (!items.length) ul.append(el("li", null, "(rien d'écrit sur la feuille)"));
-  items.forEach(t => ul.append(el("li", null, t)));
+  $("#oPrep").replaceChildren(progressList(o));
   const tel = $("#oTel"); tel.replaceChildren();
   if (o.tel) { tel.append("Tél. "); o.tel.split("/").forEach((t, i) => { if (i) tel.append(" / "); const a = el("a", null, t.trim()); a.href = "tel:" + t.replace(/\D/g, ""); tel.append(a); }); }
   $("#oDone").textContent = o.done ? "Remettre « à préparer »" : "Marquer la commande prête";
@@ -878,29 +902,136 @@ $("#oGo").onclick = () => {
   if (S.day !== today()) { S.day = today(); subscribeLines(); }
   setView("vente"); S.cmd = o.id; renderSaisie();
 };
-/* le produit scanné est-il écrit dans la commande ? on compare le premier mot du produit (magret, cuisse, foie…) aux mots de la commande */
-const stem = w => w.replace(/[^a-z]/g, "").replace(/[sx]$/, "").replace(/e$/, "");
-function orderHas(o, p) {
-  let t = norm(prepItems(o).join(" ")).replace(/\bfg\b/g, "foie gras");
-  if (o.canards) t += " canard sans foie";
-  const words = new Set(t.split(/[^a-z]+/).filter(Boolean).map(stem));
-  const head = stem(norm(p.name).split(/[^a-z]+/).find(w => w.length > 1) || "");
-  return !head || words.has(head);
+/* ---------- suivi d'une commande au scan : chaque produit scanné est rangé sur la ligne de la commande qui lui ressemble le plus ---------- */
+const stem = w => w.replace(/[^a-z0-9]/g, "").replace(/[sx]$/, "").replace(/e$/, "");
+const MW_SKIP = new Set(["de", "du", "des", "au", "aux", "avec", "et", "la", "le", "les", "a", "en", "env", "g", "gr", "kg", "kgs", "bocal", "bocaux", "paq", "pot", "pots", "piece", "pieces", "sou", "vide", "chaud", "s", "x", "p", "pa", "abat", "eviscere", "evisceree", "entier", "entiere"].map(stem));
+function mWords(s) {
+  return norm(s).replace(/\bfg\b/g, "foie gras").replace(/\bnon\s+denerve/g, "nondenerve").replace(/mi[\s-]?cuit/g, "micuit").replace(/(\d)\s*(g|gr|kgs?)\b/g, "$1 $2")
+    .split(/[^a-z0-9]+/).filter(w => w && !/^\d/.test(w)).map(stem).filter(w => w.length > 1 && !MW_SKIP.has(w));
 }
-function offCmd(p) {
-  if (!S.cmd || S.view !== "vente") return "";
-  const o = orderById(S.cmd); if (!o || orderHas(o, p)) return "";
-  if (navigator.vibrate) try { navigator.vibrate([200, 100, 200]); } catch {}
-  return "⚠ PAS DANS LA COMMANDE de " + o.nom + " · ";
+/* taille d'un bocal (« 590g », « 500G »), pas un poids approximatif (« env.400g ») */
+function jarSize(s) { const m = norm(s).replace(/env\.?\s*[\d,.\-à ]+k?gs?\b/g, " ").match(/(\d{2,4})\s*g\b/); return m ? +m[1] : 0; }
+function orderItems(o) {
+  return prepItems(o).map(text => {
+    const body = text.replace(/^(Canards sans foie|Foie gras sous vide|Foie gras chaud)\s*:\s*/, "");
+    const k = body.match(/^\s*(\d+(?:[.,]\d+)?)\s*kgs?\b/i), m = !k && body.match(/^\s*(\d+)\b(?![,.]\d)/);
+    const core = text.replace(/\([^)]*\)?/g, " ").replace(/\s:\s/, " "), fresh = /^Foie gras (sous vide|chaud)/.test(text);
+    return { text, need: m ? +m[1] : 0, kgNeed: k ? num(k[1]) : 0, words: new Set(mWords(core)), size: fresh ? 0 : jarSize(core), jar: /\b(boca(l|ux)|pots?)\b/i.test(text), fresh };
+  });
+}
+let vocab = null, vocabN = -1;
+function prodVocab() { if (vocabN !== S.products.length) { vocab = new Set(S.products.flatMap(p => mWords(p.name))); vocabN = S.products.length; } return vocab; }
+/* ressemblance entre une ligne de la commande et un produit ; null = ce n'est pas ce produit */
+function matchScore(it, p) {
+  const pw = mWords(p.name), head = pw[0];
+  if (!head || !it.words.has(head)) return null;
+  let s = 0; pw.forEach(w => { s += it.words.has(w) ? 1 : -0.5; });
+  /* un mot de la commande qui sert à distinguer les produits (séché, confit, fourré…) et qui manque ici compte beaucoup ; un mot de consigne compte peu */
+  const pset = new Set(pw), voc = prodVocab(); it.words.forEach(w => { if (!pset.has(w)) s -= voc.has(w) ? 0.6 : 0.1; });
+  const ps = jarSize(p.name);
+  if (ps && it.size) s += ps === it.size ? 1.5 : -2; else if (ps || (it.size && it.jar)) s -= 0.5;
+  if (it.jar && !ps) s -= 1;
+  if (it.fresh && ps) s -= 1;
+  return s > 0 ? s : null;
+}
+const itemDone = it => it.kgNeed ? it.kg >= it.kgNeed * 0.9 : it.need ? it.got >= it.need : false;
+function orderProgress(o, lines) {
+  const items = orderItems(o).map(it => ({ ...it, got: 0, kg: 0, lines: [] })), extra = [];
+  (lines || orderLines(o.id)).slice().sort((a, b) => (a.at || "").localeCompare(b.at || "")).forEach(l => {
+    const p = S.products.find(x => x.id === l.pid) || { name: l.name || "" };
+    let best = null, free = null;
+    items.forEach(it => {
+      const s = matchScore(it, p); if (s === null) return;
+      if (!best || s > best.s) best = { it, s };
+      if (!itemDone(it) && (!free || s > free.s)) free = { it, s };
+    });
+    const pick = free || best;
+    if (!pick) { extra.push(l); return; }
+    pick.it.got += l.qty || 1; pick.it.kg += l.kg || 0; pick.it.lines.push(l); l._item = pick.it;
+  });
+  const counted = items.filter(it => it.need || it.kgNeed);
+  return { items, extra, nDone: counted.filter(itemDone).length, nAll: counted.length, complete: counted.length > 0 && counted.every(itemDone) };
+}
+const itemBadge = it => it.kgNeed ? (itemDone(it) ? "Fait ✓ " : "") + fr(it.kg, 3) + " / " + fr(it.kgNeed, 3) + " kg" : it.need ? (itemDone(it) ? (it.got > it.need ? "⚠ " + qTxt(it.got) + "/" + it.need + " en trop" : "Fait ✓") : qTxt(it.got) + "/" + it.need) : (it.got ? qTxt(it.got) + " scanné" : "");
+const lineTxt = l => l.name + " · lot " + l.lot + (l.kg ? " · " + kgTxt(l.kg) : "") + ((l.qty || 1) !== 1 ? " · ×" + qTxt(l.qty) : "");
+/* la liste de la commande avec, pour chaque ligne, où on en est et ce qui a été scanné (lot, poids) */
+function progressList(o, hl) {
+  const P = orderProgress(o), wrap = el("div", "prog");
+  if (P.nAll) wrap.append(el("div", "progsum" + (P.complete ? " ok" : ""), P.complete ? "Tout est scanné ✓" : P.nDone + " ligne" + (P.nDone > 1 ? "s" : "") + " faite" + (P.nDone > 1 ? "s" : "") + " sur " + P.nAll));
+  P.items.forEach(it => {
+    const r = el("div", "pitem" + (itemDone(it) ? (it.need && it.got > it.need ? " over" : " ok") : it.got || it.kg ? " part" : "") + (hl && it.lines.some(l => l.id === hl) ? " hl" : ""));
+    const top = el("div", "ptop"); top.append(el("span", "ptxt", it.text)); const b = itemBadge(it); if (b) top.append(el("b", "pbadge", b));
+    r.append(top);
+    it.lines.forEach(l => r.append(el("div", "pline", "✓ " + lineTxt(l) + (l.waiting ? " · en attente du réseau" : ""))));
+    wrap.append(r);
+  });
+  if (!P.items.length) wrap.append(el("p", "hint", "(rien d'écrit sur la feuille)"));
+  if (P.extra.length) {
+    const x = el("div", "pitem bad" + (P.extra.some(l => l.id === hl) ? " hl" : ""));
+    x.append(el("div", "ptop", "⚠ Scanné mais PAS DANS LA COMMANDE"));
+    P.extra.forEach(l => x.append(el("div", "pline", lineTxt(l))));
+    wrap.append(x);
+  }
+  return wrap;
+}
+function beep(bad) {
+  try {
+    const A = beep.ctx || (beep.ctx = new (window.AudioContext || window.webkitAudioContext)());
+    (bad ? [0, 0.22] : [0]).forEach(t => { const o = A.createOscillator(), g = A.createGain(); o.frequency.value = bad ? 330 : 1200; g.gain.value = 0.25; o.connect(g); g.connect(A.destination); o.start(A.currentTime + t); o.stop(A.currentTime + t + (bad ? 0.18 : 0.08)); });
+  } catch {}
+}
+/* grand message au milieu de l'écran : produit hors commande (rouge) ou commande complète (vert) */
+function bigAlert(kind, title, msg, buttons) {
+  const a = $("#scanAlert"); a.className = "salert " + kind; a.replaceChildren(); $("#toast").hidden = true;
+  const c = el("div", "scard"); c.append(el("h2", null, title), el("p", null, msg));
+  const r = el("div", "row"); buttons.forEach(([lbl, cls, fn]) => { const b = el("button", "btn " + cls, lbl); b.onclick = () => { a.hidden = true; fn && fn(); }; r.append(b); });
+  c.append(r); a.append(c); a.hidden = false;
+}
+const alertOpen = () => !$("#scanAlert").hidden;
+/* après chaque scan d'une commande : où il a été rangé, alerte s'il n'y est pas, commande prête toute seule quand tout est scanné */
+function afterScan(id, p, info, undo) {
+  const o = S.cmd && S.view === "vente" ? orderById(S.cmd) : null;
+  if (!o) { toast(LABEL[S.view] + " · " + p.name + " · " + info, 5000, undo[0], undo[1]); return; }
+  const P = orderProgress(o), it = P.items.find(x => x.lines.some(l => l.id === id));
+  S.lastScan = id; renderCmdBox();
+  if (!it) {
+    if (navigator.vibrate) try { navigator.vibrate([300, 120, 300]); } catch {}
+    beep(true);
+    bigAlert("bad", "⚠ PAS DANS LA COMMANDE", p.name + " n'est pas dans la commande de " + o.nom + ".", [
+      ["Annuler ce scan", "danger", () => { removeLine({ id, waiting: true }); toast("Scan annulé · " + p.name, 3000); }],
+      ["Garder quand même", "", () => toast("Gardé · " + p.name + " (hors commande)", 3000)]]);
+    return;
+  }
+  beep(false);
+  toast("✓ " + p.name + " · " + info + " → " + itemBadge(it), 5000, undo[0], undo[1]);
+  if (P.complete && !o.done) finishOrder(o, true);
+}
+/* termine le bon de la commande et la marque prête ; auto = déclenché parce que tout est scanné */
+function finishOrder(o, auto) {
+  const mine = curLines();
+  if (mine.length) {
+    if (!S.db || S.readOnly) { toast("Non enregistré : cet appareil ne peut pas écrire.", 4000); return; }
+    const lines = []; groups(mine).forEach(P => P.lots.forEach(L => lines.push({ name: P.name, lot: L.lot, q: L.q, kg: Math.round(L.kg * 1000) / 1000 })));
+    const bon = { type: S.view, client: S.client, day: S.day, closedAt: new Date().toISOString(), ids: mine.map(l => l.id), lines, by: S.uid || null, cmd: o.id, cmdNom: o.nom };
+    S.outbox.push({ id: S.day + "_" + rid(), col: "bons", doc: bon }); saveOutbox(); flush();
+  }
+  S.openGrp = null; closeSheets();
+  setOrder(o.id, { done: true, doneAt: new Date().toISOString() });
+  if (!auto) { toast("Commande prête · " + o.nom, 3500); S.cOpen = null; setView("commandes"); return; }
+  if (navigator.vibrate) try { navigator.vibrate([80, 60, 80, 60, 200]); } catch {}
+  renderSaisie();
+  bigAlert("ok", "✓ COMMANDE PRÊTE", "Tout est scanné pour " + o.nom + ". La commande est marquée prête.", [
+    ["Retour aux commandes", "primary", () => { S.cOpen = null; setView("commandes"); }],
+    ["Pas encore prête", "", () => { setOrder(o.id, { done: false, doneAt: null }); renderSaisie(); toast("Commande remise « à préparer »", 3000); }]]);
 }
 function renderCmdBox() {
   const box = $("#cmdBox"), o = S.cmd ? orderById(S.cmd) : null;
   box.hidden = !o; box.replaceChildren(); if (!o) return;
-  box.append(el("span", "label", "Commande de"), el("h3", null, o.nom + " · " + dayLbl(o.day)), el("span", "hint", "Rangée dans : " + S.client));
-  const ul = el("ul", "prep"); prepItems(o).forEach(t => ul.append(el("li", null, t))); box.append(ul);
+  box.append(el("span", "label", "Commande de"), el("h3", null, o.nom + " · " + dayLbl(o.day) + (o.done ? " · prête ✓" : "")), el("span", "hint", "Rangée dans : " + S.client));
+  box.append(progressList(o, S.lastScan));
   if (o.tel) box.append(el("span", "hint", "Tél. " + o.tel));
-  const r = el("div", "row"), done = el("button", "btn primary", "Commande prête"), back = el("button", "btn", "Retour aux commandes");
-  done.onclick = () => { if (curLines().length) { $("#openBon").click(); return; } setOrder(o.id, { done: true, doneAt: new Date().toISOString() }); toast("Commande prête · " + o.nom, 3000); setView("commandes"); };
+  const r = el("div", "row"), done = el("button", "btn primary", o.done ? "Remettre « à préparer »" : "Commande prête"), back = el("button", "btn", "Retour aux commandes");
+  done.onclick = () => { if (o.done) { setOrder(o.id, { done: false, doneAt: null }); renderSaisie(); return; } if (curLines().length) { $("#openBon").click(); return; } finishOrder(o, false); };
   back.onclick = () => setView("commandes");
   r.append(done, back); box.append(r);
 }
@@ -957,9 +1088,8 @@ function quickAdd(p, code, perKg) {
   const lot = curLot(p), kg = labelKg(p, code, perKg);
   if (!lot || (p.unit === "kg" && !kg)) { openEntry(p, code, perKg); return; }
   const id = saveLine(p, code, 1, kg, lot); if (!id) return;
-  toast(offCmd(p) + LABEL[S.view] + " · " + p.name + " · lot " + lot + (kg ? " · " + kgTxt(kg) + (coopefPk(p) ? " (tarif COOPEF)" : "") : " · 1"), offCmd(p) ? 8000 : 5000,
-    () => removeLine({ id, waiting: true }),
-    [["Modifier", () => { removeLine({ id, waiting: true }); openEntry(p, code, perKg, { qty: 1, kg, lot }); }]]);
+  afterScan(id, p, "lot " + lot + (kg ? " · " + kgTxt(kg) + (coopefPk(p) ? " (tarif COOPEF)" : "") : " · 1"),
+    [() => removeLine({ id, waiting: true }), [["Modifier", () => { removeLine({ id, waiting: true }); openEntry(p, code, perKg, { qty: 1, kg, lot }); }]]]);
 }
 function openEntry(p, code, perKg, pre) {
   if (!S.client) { toast("Choisis d'abord le client", 3000); return; }
@@ -1010,7 +1140,7 @@ $("#eOk").addEventListener("click", () => {
   if (!lot) { S.kpField = "eLot"; renderEntry(); toast("Note le numéro de lot"); return; }
   const p = E.p, id = saveLine(p, E.code, qty, kgv, lot); if (!id) return;
   S.entry = null; closeSheets(); $("#eQty").dataset.fresh = "1"; renderSaisie();
-  toast(offCmd(p) + LABEL[S.view] + " · " + p.name + " · lot " + lot + " · " + qTxt(qty) + (kgv > 0 ? " · " + kgTxt(kgv) : ""), offCmd(p) ? 8000 : 3500, () => removeLine({ id, waiting: true }));
+  afterScan(id, p, "lot " + lot + " · " + qTxt(qty) + (kgv > 0 ? " · " + kgTxt(kgv) : ""), [() => removeLine({ id, waiting: true })]);
 });
 function saveLine(p, code, qty, kgv, lot) {
   if (!S.db || S.readOnly) { toast("Non enregistré : cet appareil ne peut pas écrire.", 4000); return null; }
@@ -1093,6 +1223,7 @@ function handleScan(code) {
     else { let t = 0; for (let i = 0; i < 12; i++) t += +code[i] * (i % 2 ? 3 : 1); code += (10 - t % 10) % 10; }
   }
   if (code.length === 13 && /^\d+$/.test(code) && !eanOk(code)) { toast("Code " + code + " mal lu, rescanne l'étiquette", 4000); return; }
+  if (alertOpen()) { toast("Touche d'abord un bouton du message à l'écran", 3000); return; }
   if (!isSaisie()) { toast("Va dans Vente ou Retour pour scanner", 3000); return; }
   if (!S.client) { toast("Choisis d'abord le client", 3000); return; }
   if (!$("#sBon").hidden) closeSheets();
