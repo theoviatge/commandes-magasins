@@ -207,8 +207,12 @@ table.rec tr.pn td { font-weight: 700; padding-top: 12px; border-bottom: 0; font
 .ocard { text-align: left; border: 0; width: 100%; }
 .ocard .os { font-size: .9rem; color: var(--ink); }
 .ocard .om { font-size: .82rem; color: var(--muted); }
-.ocard.done { opacity: .62; }
-.ocard.chg, .ocard.done.chg { opacity: 1; box-shadow: inset 4px 0 0 var(--danger); }
+/* couleur de la carte : vert = prête, orange = reste à faire (demande utilisateur 17/12) */
+.ocard.todo { background: rgb(201 138 12 / .14); box-shadow: inset 6px 0 0 var(--money); }
+.ocard.done { background: rgb(47 125 79 / .18); box-shadow: inset 6px 0 0 #2f7d4f; }
+.ocard.done h3 { color: var(--t0); }
+.ocard.off { opacity: .55; }
+.ocard.chg, .ocard.done.chg { background: rgb(180 55 47 / .12); box-shadow: inset 6px 0 0 var(--danger); }
 .tag.ok { background: #2f7d4f; }
 .tag.todo { background: var(--money); color: #1b1404; }
 .tag.bad { background: var(--danger); }
@@ -848,7 +852,7 @@ function renderCommandes() {
     const head = (nq ? dayLbl(o.day) + " · " : "") + lieuOf(o);
     if (head !== lastHead) { list.append(el("h3", "lieu", head)); lastHead = head; }
     const [cls, txt] = orderStatus(o);
-    const c = el("button", "card ocard" + (o.done ? " done" : "") + (o.changed ? " chg" : ""));
+    const c = el("button", "card ocard " + (o.changed ? "chg" : o.absent ? "off" : o.done ? "done" : "todo"));
     const top = el("div", "row"); top.style.cssText = "justify-content:space-between;align-items:center;gap:8px";
     const tg = el("span", "tag " + cls, txt); tg.style.flex = "none"; top.append(el("h3", null, o.nom), tg);
     const its = prepItems(o), ul = el("ul", "prep os");
