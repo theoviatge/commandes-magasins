@@ -206,6 +206,9 @@ table.rec tr.pn td { font-weight: 700; padding-top: 12px; border-bottom: 0; font
 .cmdwarn { background: #fde3e0; border-left: 4px solid var(--danger); border-radius: 10px; padding: 10px 12px; font-weight: 700; text-align: left; width: 100%; border-top: 0; border-right: 0; border-bottom: 0; }
 .ocard { text-align: left; border: 0; width: 100%; }
 .ocard .os { font-size: .9rem; color: var(--ink); }
+.ocard .os li.lok { color: var(--t0); font-weight: 600; }
+.ocard .os li.lok::marker { content: "✓ "; }
+.ocard .os li.lko { color: var(--danger); font-weight: 600; }
 .ocard .om { font-size: .82rem; color: var(--muted); }
 /* couleur de la carte : vert = prête, orange = reste à faire (demande utilisateur 17/12) */
 .ocard.todo { background: rgb(201 138 12 / .14); box-shadow: inset 6px 0 0 var(--money); }
@@ -862,9 +865,16 @@ function renderCommandes() {
     const c = el("button", "card ocard " + (o.changed ? "chg" : o.absent ? "off" : o.done ? "done" : "todo"));
     const top = el("div", "row"); top.style.cssText = "justify-content:space-between;align-items:center;gap:8px";
     const tg = el("span", "tag " + cls, txt); tg.style.flex = "none"; top.append(el("h3", null, o.nom), tg);
+    /* chaque ligne de la carte : verte si faite, rouge sinon (demande utilisateur 17/12) */
     const its = prepItems(o), ul = el("ul", "prep os");
     if (!its.length) ul.append(el("li", null, "(rien d'écrit)"));
-    its.forEach(t => ul.append(el("li", null, t)));
+    const L = orderLines(o.id), P = orderProgress(o, L);
+    its.forEach((t, i) => {
+      const it = P.items[i], counted = it && (it.need || it.kgNeed), ok = it && (itemDone(it) || (!counted && it.got > 0)) || (o.done && !L.length);
+      const li = el("li", o.absent ? null : ok ? "lok" : counted || !o.done ? "lko" : null, t);
+      if (it && counted && !ok && (it.got || it.kg)) li.append(el("b", null, " · " + itemBadge(it)));
+      ul.append(li);
+    });
     c.append(top, ul);
     { const d = lieuClient(o.lieu) || cap(o.lieu) || "Commandes", cl = clientFor(o); if (cl !== d) c.append(el("span", "om", "Client (bilan) : " + cl)); }
     if (o.tel) c.append(el("span", "om", "Tél. " + o.tel));
