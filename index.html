@@ -1542,15 +1542,22 @@ const PRICE_U_COOPEF = {"plat-pintade-farcie-au-foie-gras-700-g":16.90,"conf-cui
 /* prix à la pièce de la caisse du stand (en centimes), pour les autres clients et pour les produits absents du tarif COOPEF */
 const PRICE_U = {"a-chipo-sechee-piece":700,"a-merguez-sechee-piece":700,"a-saucisse-seche-de-canard-piece":700,"cana-cuisse-de-canard-confite":395,"cana-cuisse-de-canard-fraiche":300,"cana-manchons-de-canard-confits-x2":200,"char-couenne":400,"conf-cou-farci-400-g":2200,"conf-cuisses-confites-x2-590-g":995,"conf-cuisses-confites-x4-950-g":1895,"conf-gesiers-de-canard-confits-200-g":550,"conf-gesiers-de-canard-confits-400-g":995,"conf-magret-et-cuisse-confits-590-g":1495,"conf-magrets-confits-x2-590-g":1760,"conf-manchons-confits-750-g":895,"entr-friton-de-canard-200-g":550,"entr-friton-de-porc-200-g":395,"entr-galantine-de-volaille-200-g":395,"entr-galantine-de-volaille-400-g":695,"entr-gesiers-de-volaille-confits-200-g":395,"entr-gesiers-de-volaille-confits-400-g":695,"entr-jambonneau-de-canard-200-g":550,"entr-jambonneau-de-canard-400-g":995,"entr-jambonneau-de-porc-200-g":395,"entr-jambonneau-de-porc-400-g":695,"entr-pate-de-campagne-200-g":395,"entr-pate-de-campagne-400-g":695,"entr-pate-de-canard-200-g":460,"entr-pate-de-canard-400-g":840,"entr-pate-de-canard-au-foie-gras-180-g":770,"entr-pate-de-foie-de-volaille-200-g":395,"entr-pate-de-porc-au-foie-gras-180-g":770,"entr-rillettes-de-canard-200-g":550,"entr-rillettes-de-canard-400-g":995,"entr-rillettes-de-canard-au-foie-gras-180-g":770,"foie-foie-de-canard-entier-100-g":1200,"foie-foie-de-canard-entier-200-g":2100,"foie-foie-de-canard-entier-300-g":3000,"foie-foie-de-canard-entier-350-g":3500,"foie-foie-de-canard-entier-400-g":3900,"foie-foie-de-canard-entier-500-g":4800,"mwkjk42g5wewe":450,"mwkjybzyrqtf5":895,"mwkpwnbq5k9sj":700,"plat-cassoulet-au-confit-1400-g":1900,"plat-cassoulet-au-confit-580-g":960,"plat-cassoulet-au-confit-780-g":1270,"plat-haricots-a-la-tomate-750-g":730,"plat-lentilles-aux-jarrets-de-porc-1350-g":1760,"plat-lentilles-aux-jarrets-de-porc-750-g":1170,"plat-lentilles-cuisinees-750-g":730,"plat-lentilles-saucisses-750-g":920,"plat-magret-a-l-orange-450-g":1210,"plat-magret-fourre-au-foie-gras-550-g":1870,"plat-pintade-farcie-au-foie-gras-700-g":1870};
 const r2 = x => Math.round(x * 100) / 100;
-/* prix d'une ligne scannée : celui de l'étiquette de balance, sinon poids × prix au kilo, sinon prix à la pièce */
+/* prix d'une ligne scannée : prix de l'étiquette de balance, sinon poids × prix au kilo, sinon prix à la pièce.
+   Commande COOPEF : leurs étiquettes sont au tarif COOPEF, donc le poids se relit avec ce tarif (il a pu être lu au prix caisse si la commande n'était pas encore COOPEF au scan) ; sans étiquette, tarif COOPEF d'abord. */
 function linePrice(l, coop) {
-  const kg = l.kg || 0, qty = l.qty || 1;
-  if (/^2\d{12}$/.test(l.code || "")) { const e = parseInt(l.code.slice(7, 12), 10) / 100; if (e > 0) return { unit: kg ? fr(e / kg, 2) + " €/kg" : "", amount: r2(e) }; }
-  const pk = ((coop ? PRICE_KG_COOPEF[l.pid] : 0) || PRICE_KG[l.pid] || 0) / 100;
-  if (kg && pk) return { unit: fr(pk, 2) + " €/kg", amount: r2(kg * pk) };
-  const pu = (coop ? PRICE_U_COOPEF[l.pid] : 0) || (PRICE_U[l.pid] || 0) / 100;
-  if (pu) return { unit: fr(pu, 2) + " €/pièce", amount: r2(pu * qty) };
-  return { unit: "", amount: null };
+  let kg = l.kg || 0; const qty = l.qty || 1;
+  const ck = coop ? (PRICE_KG_COOPEF[l.pid] || 0) / 100 : 0, cu = coop ? PRICE_U_COOPEF[l.pid] || 0 : 0;
+  if (/^2\d{12}$/.test(l.code || "")) {
+    const e = parseInt(l.code.slice(7, 12), 10) / 100;
+    if (e > 0) { if (kg && ck) kg = Math.round(e / ck * 1000) / 1000; return { kg, unit: kg ? fr(e / kg, 2) + " €/kg" : fr(e, 2) + " €/pièce", amount: r2(e) }; }
+  }
+  if (kg && ck) return { kg, unit: fr(ck, 2) + " €/kg", amount: r2(kg * ck) };
+  if (cu) return { kg, unit: fr(cu, 2) + " €/pièce", amount: r2(cu * qty) };
+  const pk = (PRICE_KG[l.pid] || 0) / 100;
+  if (kg && pk) return { kg, unit: fr(pk, 2) + " €/kg", amount: r2(kg * pk) };
+  const pu = (PRICE_U[l.pid] || 0) / 100;
+  if (pu) return { kg, unit: fr(pu, 2) + " €/pièce", amount: r2(pu * qty) };
+  return { kg, unit: "", amount: null };
 }
 $("#cXlsx").onclick = async () => {
   const day = S.cDay; if (!day) { toast("Choisis d'abord un jour", 3000); return; }
@@ -1566,9 +1573,9 @@ $("#cXlsx").onclick = async () => {
     let ct = 0, ck = 0, cm = 0, n = 0;
     if (!ls_.length) det.push([o.nom, "(rien de scanné)"]);
     ls_.forEach(l => {
-      const P = linePrice(l, coop); n += l.qty || 1; ck += l.kg || 0;
+      const P = linePrice(l, coop); n += l.qty || 1; ck += P.kg || 0;
       if (P.amount == null) { cm++; missing++; } else ct += P.amount;
-      det.push([o.nom, l.name, String(l.lot || ""), l.qty || 1, l.kg ? Math.round(l.kg * 1000) / 1000 : null, P.unit || "prix à compléter", P.amount]);
+      det.push([o.nom, l.name, String(l.lot || ""), l.qty || 1, P.kg ? Math.round(P.kg * 1000) / 1000 : null, P.unit || "prix à compléter", P.amount]);
     });
     if (ls_.length) { dB.push(det.length); det.push(["Total " + o.nom, "", "", n, ck ? Math.round(ck * 1000) / 1000 : null, cm ? cm + " sans prix" : "", r2(ct)]); }
     det.push([]);
