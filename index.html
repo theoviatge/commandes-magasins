@@ -225,7 +225,9 @@ table.rec tr.pn td { font-weight: 700; padding-top: 12px; border-bottom: 0; font
 .progsum { font-weight: 800; color: var(--muted); }
 .progsum.ok { color: #2f7d4f; }
 .pitem { border-radius: 10px; padding: 8px 10px; background: var(--stripe, #f2f2f2); border-left: 5px solid var(--muted); }
-.pitem.part { border-left-color: var(--money); }
+/* ligne pas encore faite = rouge, faite = vert (demande utilisateur 17/12)  */
+.pitem.todo, .pitem.part { border-left-color: var(--danger); background: rgb(200 60 50 / .14); }
+.pitem.todo .pbadge, .pitem.part .pbadge { color: var(--danger); }
 .pitem.ok { border-left-color: #2f7d4f; background: rgb(47 125 79 / .16); }
 .pitem.over, .pitem.bad { border-left-color: var(--danger); background: rgb(200 60 50 / .14); }
 .pitem.bad .ptop { font-weight: 800; color: var(--danger); }
@@ -976,7 +978,7 @@ function progressList(o, hl, edit) {
   const P = orderProgress(o), wrap = el("div", "prog");
   if (P.nAll) wrap.append(el("div", "progsum" + (P.complete ? " ok" : ""), P.complete ? "Tout est scanné ✓" : P.nDone + " ligne" + (P.nDone > 1 ? "s" : "") + " faite" + (P.nDone > 1 ? "s" : "") + " sur " + P.nAll));
   P.items.forEach(it => {
-    const r = el("div", "pitem" + (itemDone(it) ? (it.need && it.got > it.need ? " over" : " ok") : it.got || it.kg ? " part" : "") + (hl && it.lines.some(l => l.id === hl) ? " hl" : ""));
+    const r = el("div", "pitem" + (itemDone(it) ? (it.need && it.got > it.need ? " over" : " ok") : it.need || it.kgNeed ? (it.got || it.kg ? " part" : " todo") : it.got || it.kg ? " ok" : "") + (hl && it.lines.some(l => l.id === hl) ? " hl" : ""));
     const top = el("div", "ptop"); top.append(el("span", "ptxt", it.text)); const b = itemBadge(it); if (b) top.append(el("b", "pbadge", b));
     r.append(top);
     it.lines.forEach(l => r.append(edit ? lineRow(l, "✓ ") : el("div", "pline", "✓ " + lineTxt(l) + (l.waiting ? " · en attente du réseau" : ""))));
