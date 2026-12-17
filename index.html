@@ -174,6 +174,10 @@ nav.tabs button[aria-current="page"] { color: var(--accent); font-weight: 700; }
 .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 999px; overflow: hidden; }
 .seg button { border: 0; background: var(--surface); padding: 8px 16px; font-size: .92rem; }
 .seg button[aria-pressed="true"] { background: var(--ink); color: var(--bg); }
+.ctab { display: flex; width: 100%; }
+.ctab button { flex: 1; padding: 10px 6px; font-weight: 700; }
+.ctab button[data-t="done"][aria-pressed="true"] { background: #2f7d4f; color: #fff; }
+.ctab button[data-t="todo"][aria-pressed="true"] { background: var(--money); color: #1b1404; }
 .pnav { display: flex; align-items: center; gap: 8px; }
 .pnav button { border: 1px solid var(--line); background: var(--surface); border-radius: 50%; width: 40px; height: 40px; font-size: 1.1rem; flex: none; }
 .pnav b { flex: 1; text-align: center; font: 600 1.05rem var(--f-display); }
@@ -306,6 +310,8 @@ table.rec tr.pn td { font-weight: 700; padding-top: 12px; border-bottom: 0; font
       <p class="hint" id="cImportInfo">Remets la feuille chaque jour : les nouvelles commandes s'ajoutent, celles qui ont changé sont mises à jour.</p>
       <div id="cWarn" class="list"></div>
       <div class="cats" id="cDays" role="toolbar" aria-label="Jours"></div>
+      <div class="field"><label class="label" for="cClient">Client</label><select id="cClient"></select></div>
+      <div class="seg ctab" id="cTab" role="toolbar" aria-label="Quelles commandes"><button data-t="todo">À préparer</button><button data-t="done">Prêtes</button><button data-t="all">Toutes</button></div>
       <div class="srow"><input type="search" class="search" id="cq" placeholder="Chercher un client" aria-label="Chercher un client" autocomplete="off"><button class="kbtn" data-vkb="cq" aria-label="Afficher le clavier" aria-pressed="false">⌨</button></div>
       <div class="vkb" data-vkb-for="cq" data-upper hidden></div>
       <div class="list" id="cList"></div>
@@ -481,7 +487,7 @@ const S = {
   view: "vente", client: ls.get("cmd.client", ""), day: today(), cat: "Tout", q: "",
   lastLots: ls.get("cmd.lots", {}), lots: ls.get("cmd.activeLots", {}), outbox: ls.get("cmd.outbox", []), offline: false, flushing: false, pending: 0,
   entry: null, kpField: "eQty", openGrp: null, editing: null, pColor: 0, pq: "",
-  cmd: null, affect: {}, cDay: "", cq: "", orders: [], cOpen: null,
+  cmd: null, affect: {}, cDay: "", cq: "", cCli: "", cTab: "todo", orders: [], cOpen: null,
   bPeriod: "semaine", bRef: today(), bClient: "", bLines: [], bLoading: false, bSeq: 0
 };
 
@@ -845,21 +851,31 @@ function renderCommandes() {
   days.forEach(d => {
     const list = all.filter(o => o.day === d && !o.absent), left = list.filter(o => !o.done).length;
     const b = el("button", null, dayLbl(d) + (list.length ? " · " + (left ? left + " à faire" : "tout prêt ✓") : ""));
-    b.setAttribute("aria-pressed", String(S.cDay === d)); b.onclick = () => { S.cDay = d; renderCommandes(); }; dw.append(b);
+    b.setAttribute("aria-pressed", String(!S.cCli && S.cDay === d)); b.onclick = () => { S.cDay = d; S.cCli = ""; renderCommandes(); }; dw.append(b);
   });
   if (old.length) { const b = el("button", null, S.cOld ? "Cacher les anciennes" : "Anciennes (" + old.length + " jour" + (old.length > 1 ? "s" : "") + ")"); b.onclick = () => { S.cOld = !S.cOld; S.cDay = ""; renderCommandes(); }; dw.append(b); }
   const nq = norm(S.cq);
   const list = $("#cList"); list.replaceChildren();
   if (!all.length) { list.append(el("div", "empty", "Aucune commande. Touche « Importer la feuille de commandes » et choisis le PDF.")); $("#cSub").textContent = ""; return; }
-  const shown = all.filter(o => nq ? norm(o.nom + " " + o.lieu + " " + clientFor(o)).includes(nq) : o.day === S.cDay)
+  /* liste déroulante des clients : un client choisi = toutes ses commandes des jours affichés ; onglets À préparer (par défaut) / Prêtes / Toutes (demande utilisateur 17/12) */
+  const inDays = all.filter(o => days.includes(o.day));
+  const cliNames = [...new Set(inDays.map(clientFor))].sort((a, b) => a.localeCompare(b, "fr"));
+  if (S.cCli && !cliNames.includes(S.cCli)) S.cCli = "";
+  const cs = $("#cClient");
+  cs.replaceChildren(el("option", null, "Tous les clients (jour choisi)"), ...cliNames.map(n => { const left = inDays.filter(o => clientFor(o) === n && !o.done && !o.absent).length; const op = el("option", null, n + " · " + (left ? left + " à préparer" : "tout prêt ✓")); op.value = n; return op; }));
+  cs.options[0].value = ""; cs.value = S.cCli;
+  const multi = !!(nq || S.cCli);
+  const base = all.filter(o => nq ? norm(o.nom + " " + o.lieu + " " + clientFor(o)).includes(nq) : S.cCli ? clientFor(o) === S.cCli && days.includes(o.day) : o.day === S.cDay);
+  const isTodo = o => (!o.done && !o.absent) || o.changed, nTodo = base.filter(isTodo).length, nDone = base.filter(o => o.done && !o.changed).length;
+  $$("#cTab button").forEach(b => { const t = b.dataset.t; b.setAttribute("aria-pressed", String(S.cTab === t)); b.textContent = t === "todo" ? "À préparer (" + nTodo + ")" : t === "done" ? "Prêtes (" + nDone + ")" : "Toutes (" + base.length + ")"; });
+  const shown = base.filter(o => S.cTab === "todo" ? isTodo(o) : S.cTab === "done" ? o.done && !o.changed : true)
     .sort((a, b) => a.day.localeCompare(b.day) || lieuOf(a).localeCompare(lieuOf(b), "fr") || a.nom.localeCompare(b.nom, "fr"));
-  const todo = shown.filter(o => !o.done && !o.absent).length;
-  $("#cSub").textContent = nq ? shown.length + " trouvée(s)" : todo + " à préparer sur " + shown.filter(o => !o.absent).length;
-  if (!shown.length) list.append(el("div", "empty", nq ? "Aucun client ne correspond." : "Aucune commande ce jour-là."));
+  $("#cSub").textContent = nq ? base.length + " trouvée(s)" : nTodo + " à préparer sur " + base.filter(o => !o.absent).length;
+  if (!shown.length) list.append(el("div", "empty", nq && !base.length ? "Aucun client ne correspond." : S.cTab === "todo" && base.length ? "Tout est prêt ✓ (touche « Prêtes » pour les voir)" : S.cTab === "done" ? "Aucune commande prête pour l'instant." : "Aucune commande ce jour-là."));
   let lastHead = "";
   shown.forEach(o => {
     /* la liste reste rangée comme sur la feuille (A la ferme, PF…, A livrer) ; le client choisi ne sert qu'au bilan */
-    const head = (nq ? dayLbl(o.day) + " · " : "") + lieuOf(o);
+    const head = (multi ? dayLbl(o.day) + " · " : "") + lieuOf(o);
     if (head !== lastHead) { list.append(el("h3", "lieu", head)); lastHead = head; }
     const [cls, txt] = orderStatus(o);
     const c = el("button", "card ocard " + (o.changed ? "chg" : o.absent ? "off" : o.done ? "done" : "todo"));
@@ -883,6 +899,8 @@ function renderCommandes() {
   });
 }
 $("#cq").addEventListener("input", e => { S.cq = e.target.value; renderCommandes(); });
+$("#cClient").onchange = e => { S.cCli = e.target.value; renderCommandes(); };
+$$("#cTab button").forEach(b => b.onclick = () => { S.cTab = b.dataset.t; renderCommandes(); });
 
 function openOrder(id) { S.cOpen = id; renderOrder(); openSheet("sCmd"); }
 function renderOrder() {
