@@ -315,6 +315,8 @@ table.rec tr.pn td { font-weight: 700; padding-top: 12px; border-bottom: 0; font
       <div class="srow"><input type="search" class="search" id="cq" placeholder="Chercher un client" aria-label="Chercher un client" autocomplete="off"><button class="kbtn" data-vkb="cq" aria-label="Afficher le clavier" aria-pressed="false">⌨</button></div>
       <div class="vkb" data-vkb-for="cq" data-upper hidden></div>
       <div class="list" id="cList"></div>
+      <button class="btn primary" id="cPrepXlsx">Exporter la liste à préparer (Excel)</button>
+      <p class="hint">Les produits qui restent à préparer pour les commandes affichées (jour ou client choisi), avec les poids demandés et les remarques, plus le total par produit.</p>
       <button class="btn" id="cXlsx">Exporter ce jour avec poids et prix (Excel)</button>
       <p class="hint">Un fichier avec le détail par client (produit, lot, poids, prix) et le total de chacun, à envoyer pour te faire payer.</p>
     </section>
@@ -866,6 +868,7 @@ function renderCommandes() {
   cs.options[0].value = ""; cs.value = S.cCli;
   const multi = !!(nq || S.cCli);
   const base = all.filter(o => nq ? norm(o.nom + " " + o.lieu + " " + clientFor(o)).includes(nq) : S.cCli ? clientFor(o) === S.cCli && days.includes(o.day) : o.day === S.cDay);
+  S.cBase = base;
   const isTodo = o => (!o.done && !o.absent) || o.changed, nTodo = base.filter(isTodo).length, nDone = base.filter(o => o.done && !o.changed).length;
   $$("#cTab button").forEach(b => { const t = b.dataset.t; b.setAttribute("aria-pressed", String(S.cTab === t)); b.textContent = t === "todo" ? "À préparer (" + nTodo + ")" : t === "done" ? "Prêtes (" + nDone + ")" : "Toutes (" + base.length + ")"; });
   const shown = base.filter(o => S.cTab === "todo" ? isTodo(o) : S.cTab === "done" ? o.done && !o.changed : true)
@@ -1647,6 +1650,42 @@ function linePrice(l, coop) {
   if (pu) return { kg, unit: fr(pu, 2) + " €/pièce", amount: r2(pu * qty) };
   return { kg, unit: "", amount: null };
 }
+/* liste des produits qui restent à préparer (commandes affichées : jour, client ou recherche), avec poids demandés et remarques (demande utilisateur 17/12) */
+$("#cPrepXlsx").onclick = async () => {
+  const orders = (S.cBase || []).filter(o => (!o.done && !o.absent) || o.changed)
+    .sort((a, b) => a.day.localeCompare(b.day) || lieuOf(a).localeCompare(lieuOf(b), "fr") || a.nom.localeCompare(b.nom, "fr"));
+  if (!orders.length) { toast("Rien à préparer dans les commandes affichées", 3000); return; }
+  const what = S.cq ? "recherche « " + S.cq + " »" : S.cCli ? S.cCli : dayLbl(S.cDay);
+  const det = [["À préparer · " + what + " · au " + new Date().toLocaleDateString("fr-FR") + " " + hhmm(new Date().toISOString())], [],
+    ["Jour", "Lieu", "Commande de", "Client", "Produit", "Quantité demandée", "Poids demandé (kg)", "Déjà scanné", "Reste à préparer", "Remarques"]], dB = [0, 2];
+  const tot = new Map();
+  const paren = t => (t.match(/\(([^)]*)\)?/g) || []).map(x => x.replace(/^\(|\)$/g, "").trim()).filter(Boolean);
+  orders.forEach(o => {
+    const P = orderProgress(o), notes = [];
+    const prods = P.items.filter(it => it.need || it.kgNeed), consignes = P.items.filter(it => !(it.need || it.kgNeed));
+    consignes.forEach(it => notes.push(it.text));
+    if (o.tel) notes.push("Tél. " + o.tel);
+    if (o.changed) notes.push("⚠ commande modifiée après préparation");
+    const left = prods.filter(it => !itemDone(it));
+    if (!left.length && !prods.length) det.push([dayLbl(o.day), lieuOf(o), o.nom, clientFor(o), "(voir remarques)", null, null, null, null, notes.join(" · ")]);
+    left.forEach((it, i) => {
+      const rest = it.kgNeed ? Math.max(0, Math.round((it.kgNeed - it.kg) * 1000) / 1000) : Math.max(0, it.need - it.got);
+      const done = it.kgNeed ? (it.kg ? fr(it.kg, 3) + " kg" : "") : (it.got ? qTxt(it.got) : "");
+      const env = !it.kgNeed && norm(it.text).match(/env\.?\s*(\d+(?:[.,]\d+)?)\s*(k?g)\b/), envKg = env ? num(env[1]) / (env[2] === "g" ? 1000 : 1) : 0;
+      const rem = (envKg ? ["poids d'environ " + fr(envKg, 3) + " kg" + (it.need > 1 ? " chacun" : "")] : []).concat(paren(it.text), i === 0 ? notes : []).join(" · ");
+      det.push([dayLbl(o.day), lieuOf(o), o.nom, clientFor(o), it.text, it.need || null, it.kgNeed || (envKg ? Math.round(envKg * (it.need || 1) * 1000) / 1000 : null), done || null, it.kgNeed ? fr(rest, 3) + " kg" : rest, rem]);
+      const k = norm(it.text.replace(/\([^)]*\)?/g, " ").replace(/^\s*(Canards sans foie|Foie gras sous vide|Foie gras chaud)\s*:\s*/, "$1 ").replace(/\b\d+(?:[.,]\d+)?\s*(?:kgs?\b)?/gi, " ")).replace(/\s+/g, " ").trim();
+      const T = tot.get(k) || { name: it.text.replace(/\([^)]*\)?/g, "").replace(/\b\d+(?:[.,]\d+)?\s*(?:kgs?\b)?/i, "").replace(/\s+/g, " ").replace(/:\s*$/, "").trim(), q: 0, kg: 0, n: 0 };
+      if (it.kgNeed) T.kg += rest; else T.q += rest; T.n++; tot.set(k, T);
+    });
+  });
+  const rec = [["Total par produit à préparer · " + what], [], ["Produit", "Quantité", "Poids (kg)", "Nombre de commandes"]], rB = [0, 2];
+  [...tot.values()].sort((a, b) => a.name.localeCompare(b.name, "fr")).forEach(T => rec.push([T.name, T.q || null, T.kg ? Math.round(T.kg * 1000) / 1000 : null, T.n]));
+  const blob = xlsxBlob([{ name: "À préparer", rows: det, bold: dB, cols: [10, 18, 26, 18, 40, 10, 12, 12, 12, 50] }, { name: "Total par produit", rows: rec, bold: rB, cols: [44, 10, 12, 12] }]);
+  const fn = "À préparer " + (S.cCli ? S.cCli + " " : "") + (S.cq ? "" : (S.cDay || today()).split("-").reverse().join("-")) + ".xlsx";
+  try { await S.downloads.save({ filename: fn.replace(/[\\/:*?"<>|]/g, "-").replace(/\s+/g, " "), data: blob }); }
+  catch (e) { if (e && e.code !== "declined") toast("Téléchargement impossible ici"); }
+};
 $("#cXlsx").onclick = async () => {
   const day = S.cDay; if (!day) { toast("Choisis d'abord un jour", 3000); return; }
   const orders = S.orders.filter(o => o.day === day && !o.absent).sort((a, b) => lieuOf(a).localeCompare(lieuOf(b), "fr") || a.nom.localeCompare(b.nom, "fr"));
