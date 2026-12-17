@@ -207,8 +207,12 @@ table.rec tr.pn td { font-weight: 700; padding-top: 12px; border-bottom: 0; font
 .ocard { text-align: left; border: 0; width: 100%; }
 .ocard .os { font-size: .9rem; color: var(--ink); }
 .ocard .om { font-size: .82rem; color: var(--muted); }
-.ocard.done { opacity: .62; }
-.ocard.chg, .ocard.done.chg { opacity: 1; box-shadow: inset 4px 0 0 var(--danger); }
+/* couleur de la carte : vert = prête, orange = reste à faire (demande utilisateur 17/12) */
+.ocard.todo { background: rgb(201 138 12 / .14); box-shadow: inset 6px 0 0 var(--money); }
+.ocard.done { background: rgb(47 125 79 / .18); box-shadow: inset 6px 0 0 #2f7d4f; }
+.ocard.done h3 { color: var(--t0); }
+.ocard.off { opacity: .55; }
+.ocard.chg, .ocard.done.chg { background: rgb(180 55 47 / .12); box-shadow: inset 6px 0 0 var(--danger); }
 .tag.ok { background: #2f7d4f; }
 .tag.todo { background: var(--money); color: #1b1404; }
 .tag.bad { background: var(--danger); }
@@ -232,6 +236,11 @@ table.rec tr.pn td { font-weight: 700; padding-top: 12px; border-bottom: 0; font
 .pitem.ok .pbadge { color: #2f7d4f; }
 .pitem.over .pbadge { color: var(--danger); }
 .pline { font-size: .85rem; color: var(--ink); opacity: .8; margin-top: 2px; }
+.pline.ed { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; opacity: 1; }
+.pline.ed > span { flex: 1 1 160px; opacity: .85; }
+.pline.ed button { flex: none; font-size: .8rem; padding: 5px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--surface); font-weight: 600; }
+.pline.ed button.del { color: var(--danger); }
+.salert .scard .prog { max-height: 45vh; overflow: auto; text-align: left; }
 .salert { position: fixed; inset: 0; z-index: 60; display: flex; align-items: center; justify-content: center; padding: 20px; background: rgb(0 0 0 / .55); }
 .salert .scard { background: var(--bg); border-radius: 18px; padding: 22px 18px; max-width: 440px; width: 100%; display: flex; flex-direction: column; gap: 12px; text-align: center; border: 6px solid; }
 .salert.bad .scard { border-color: var(--danger); }
@@ -848,7 +857,7 @@ function renderCommandes() {
     const head = (nq ? dayLbl(o.day) + " · " : "") + lieuOf(o);
     if (head !== lastHead) { list.append(el("h3", "lieu", head)); lastHead = head; }
     const [cls, txt] = orderStatus(o);
-    const c = el("button", "card ocard" + (o.done ? " done" : "") + (o.changed ? " chg" : ""));
+    const c = el("button", "card ocard " + (o.changed ? "chg" : o.absent ? "off" : o.done ? "done" : "todo"));
     const top = el("div", "row"); top.style.cssText = "justify-content:space-between;align-items:center;gap:8px";
     const tg = el("span", "tag " + cls, txt); tg.style.flex = "none"; top.append(el("h3", null, o.nom), tg);
     const its = prepItems(o), ul = el("ul", "prep os");
@@ -880,7 +889,7 @@ function renderOrder() {
     if (o.changed) { const ok = el("button", "btn", "C'est vu, j'ai corrigé"); ok.onclick = () => setOrder(o.id, { changed: false, prev: null }); d.append(ok); }
     df.append(d);
   }
-  $("#oPrep").replaceChildren(progressList(o));
+  $("#oPrep").replaceChildren(progressList(o, null, true));
   const tel = $("#oTel"); tel.replaceChildren();
   if (o.tel) { tel.append("Tél. "); o.tel.split("/").forEach((t, i) => { if (i) tel.append(" / "); const a = el("a", null, t.trim()); a.href = "tel:" + t.replace(/\D/g, ""); tel.append(a); }); }
   $("#oDone").textContent = o.done ? "Remettre « à préparer »" : "Marquer la commande prête";
@@ -963,24 +972,55 @@ function orderProgress(o, lines) {
 const itemBadge = it => it.kgNeed ? (itemDone(it) ? "Fait ✓ " : "") + fr(it.kg, 3) + " / " + fr(it.kgNeed, 3) + " kg" : it.need ? (itemDone(it) ? (it.got > it.need ? "⚠ " + qTxt(it.got) + "/" + it.need + " en trop" : "Fait ✓") : qTxt(it.got) + "/" + it.need) : (it.got ? qTxt(it.got) + " scanné" : "");
 const lineTxt = l => l.name + " · lot " + l.lot + (l.kg ? " · " + kgTxt(l.kg) : "") + ((l.qty || 1) !== 1 ? " · ×" + qTxt(l.qty) : "");
 /* la liste de la commande avec, pour chaque ligne, où on en est et ce qui a été scanné (lot, poids) */
-function progressList(o, hl) {
+function progressList(o, hl, edit) {
   const P = orderProgress(o), wrap = el("div", "prog");
   if (P.nAll) wrap.append(el("div", "progsum" + (P.complete ? " ok" : ""), P.complete ? "Tout est scanné ✓" : P.nDone + " ligne" + (P.nDone > 1 ? "s" : "") + " faite" + (P.nDone > 1 ? "s" : "") + " sur " + P.nAll));
   P.items.forEach(it => {
     const r = el("div", "pitem" + (itemDone(it) ? (it.need && it.got > it.need ? " over" : " ok") : it.got || it.kg ? " part" : "") + (hl && it.lines.some(l => l.id === hl) ? " hl" : ""));
     const top = el("div", "ptop"); top.append(el("span", "ptxt", it.text)); const b = itemBadge(it); if (b) top.append(el("b", "pbadge", b));
     r.append(top);
-    it.lines.forEach(l => r.append(el("div", "pline", "✓ " + lineTxt(l) + (l.waiting ? " · en attente du réseau" : ""))));
+    it.lines.forEach(l => r.append(edit ? lineRow(l, "✓ ") : el("div", "pline", "✓ " + lineTxt(l) + (l.waiting ? " · en attente du réseau" : ""))));
     wrap.append(r);
   });
   if (!P.items.length) wrap.append(el("p", "hint", "(rien d'écrit sur la feuille)"));
   if (P.extra.length) {
     const x = el("div", "pitem bad" + (P.extra.some(l => l.id === hl) ? " hl" : ""));
     x.append(el("div", "ptop", "⚠ Scanné mais PAS DANS LA COMMANDE"));
-    P.extra.forEach(l => x.append(el("div", "pline", lineTxt(l))));
+    P.extra.forEach(l => x.append(edit ? lineRow(l, "") : el("div", "pline", lineTxt(l))));
     wrap.append(x);
   }
   return wrap;
+}
+/* une saisie de la commande avec « Modifier » (quantité, poids, lot) et « Retirer », même quand la commande est déjà prête */
+function lineRow(l, pre) {
+  const r = el("div", "pline ed"), m = el("button", null, "Modifier"), d = el("button", "del", "Retirer");
+  r.append(el("span", null, pre + lineTxt(l) + (l.waiting ? " · en attente du réseau" : "")), m, d);
+  m.onclick = e => { e.stopPropagation(); openEdit(l); };
+  d.onclick = e => { e.stopPropagation(); armed(d, "Confirmer", () => { removeLine(l); toast("Retiré · " + l.name, 3000); refreshOrderViews(); }); };
+  return r;
+}
+function refreshOrderViews() { renderSaisie(); renderCommandes(); if (!$("#sCmd").hidden && S.cOpen) renderOrder(); }
+function openEdit(l) {
+  const p = S.products.find(x => x.id === l.pid) || { id: l.pid || l.name, name: l.name, unit: l.kg ? "kg" : "u" };
+  S.entry = { p, code: l.code || "", edit: l, back: $("#sCmd").hidden ? null : "sCmd" };
+  $("#eTitle").textContent = "Modifier · " + l.name; $("#eTag").textContent = LABEL[l.type] || "Vente";
+  $("#eInfo").textContent = (l.cmdNom ? "Commande de " + l.cmdNom : l.client || "") + " · vérifie le lot et le poids";
+  $("#eQtyLbl").textContent = p.unit === "kg" ? "Nombre de pièces" : "Quantité";
+  $("#eQty").value = String(l.qty || 1).replace(".", ","); $("#eKg").value = l.kg ? fr(l.kg, 3) : ""; $("#eLot").value = l.lot || "";
+  $("#eQty").dataset.fresh = ""; S.kpField = "eLot";
+  openSheet("sEntry"); renderEntry();
+}
+/* change une saisie déjà enregistrée (encore en attente du réseau ou déjà partie) */
+function updateLine(l, patch) {
+  const i = S.outbox.findIndex(o => !o.col && o.id === l.id);
+  if (i >= 0) { Object.assign(S.outbox[i].doc, patch); if (!(patch.kg > 0)) delete S.outbox[i].doc.kg; saveOutbox(); flush(); }
+  else {
+    const r = ST.recs[K("lignes", l.id)], { id: _, waiting: __, _item: ___, ...base } = l, d = { ...(r && r.data ? r.data : base), ...patch };
+    if (!(patch.kg > 0)) delete d.kg;
+    S.db.collection("lignes").doc(l.id).set(d);
+  }
+  S.lines = S.lines.map(x => x.id === l.id ? Object.assign({ ...x, ...patch }, patch.kg > 0 ? {} : { kg: undefined }) : x);
+  refreshOrderViews();
 }
 function beep(bad) {
   try {
@@ -989,9 +1029,9 @@ function beep(bad) {
   } catch {}
 }
 /* grand message au milieu de l'écran : produit hors commande (rouge) ou commande complète (vert) */
-function bigAlert(kind, title, msg, buttons) {
+function bigAlert(kind, title, msg, buttons, extra) {
   const a = $("#scanAlert"); a.className = "salert " + kind; a.replaceChildren(); $("#toast").hidden = true;
-  const c = el("div", "scard"); c.append(el("h2", null, title), el("p", null, msg));
+  const c = el("div", "scard"); c.append(el("h2", null, title), el("p", null, msg)); if (extra) c.append(extra);
   const r = el("div", "row"); buttons.forEach(([lbl, cls, fn]) => { const b = el("button", "btn " + cls, lbl); b.onclick = () => { a.hidden = true; fn && fn(); }; r.append(b); });
   c.append(r); a.append(c); a.hidden = false;
 }
@@ -1012,7 +1052,13 @@ function afterScan(id, p, info, undo) {
   }
   beep(false);
   toast("✓ " + p.name + " · " + info + " → " + itemBadge(it), 5000, undo[0], undo[1]);
-  if (P.complete && !o.done) finishOrder(o, true);
+  if (P.complete && !o.done) {
+    /* tout est scanné : on ne la marque pas prête tout de suite, on laisse vérifier les lots et les poids (demande utilisateur 17/12) */
+    if (navigator.vibrate) try { navigator.vibrate([80, 60, 80, 60, 200]); } catch {}
+    bigAlert("ok", "✓ TOUT EST SCANNÉ", "Vérifie les lots et les poids de " + o.nom + ", puis touche « Commande prête ».", [
+      ["Commande prête", "primary", () => finishOrder(o, false)],
+      ["Vérifier / corriger d'abord", "", () => toast("Touche « Modifier » sur une ligne pour corriger, puis « Commande prête »", 5000)]], progressList(o));
+  }
 }
 /* termine le bon de la commande et la marque prête ; auto = déclenché parce que tout est scanné */
 function finishOrder(o, auto) {
@@ -1036,7 +1082,7 @@ function renderCmdBox() {
   const box = $("#cmdBox"), o = S.cmd ? orderById(S.cmd) : null;
   box.hidden = !o; box.replaceChildren(); if (!o) return;
   box.append(el("span", "label", "Commande de"), el("h3", null, o.nom + " · " + dayLbl(o.day) + (o.done ? " · prête ✓" : "")), el("span", "hint", "Rangée dans : " + S.client));
-  box.append(progressList(o, S.lastScan));
+  box.append(progressList(o, S.lastScan, true));
   if (o.tel) box.append(el("span", "hint", "Tél. " + o.tel));
   const r = el("div", "row"), done = el("button", "btn primary", o.done ? "Remettre « à préparer »" : "Commande prête"), back = el("button", "btn", "Retour aux commandes");
   done.onclick = () => { if (o.done) { setOrder(o.id, { done: false, doneAt: null }); renderSaisie(); return; } if (curLines().length) { $("#openBon").click(); return; } finishOrder(o, false); };
@@ -1120,7 +1166,7 @@ function renderEntry() {
   ["eQty", "eKg", "eLot"].forEach(id => $("#" + id).classList.toggle("on", S.kpField === id));
   const q = num($("#eQty").value);
   $("#eOk").disabled = !(q > 0) || !$("#eLot").value.trim();
-  $("#eOk").textContent = !$("#eLot").value.trim() ? "Note le numéro de lot" : "Enregistrer · " + LABEL[S.view].toLowerCase();
+  $("#eOk").textContent = !$("#eLot").value.trim() ? "Note le numéro de lot" : S.entry && S.entry.edit ? "Enregistrer la modification" : "Enregistrer · " + LABEL[S.view].toLowerCase();
 }
 $$("[data-kp]").forEach(i => { i.addEventListener("focus", () => { S.kpField = i.id; renderEntry(); }); i.addEventListener("input", renderEntry); i.addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); if (!$("#eOk").disabled) $("#eOk").click(); } }); });
 ["7", "8", "9", "⌫", "4", "5", "6", "C", "1", "2", "3", ",", "0", "00", "→", "OK"].forEach(k => {
@@ -1146,6 +1192,13 @@ $("#eOk").addEventListener("click", () => {
   const qty = num($("#eQty").value), kgv = num($("#eKg").value), lot = $("#eLot").value.trim().toUpperCase();
   if (!(qty > 0)) { S.kpField = "eQty"; renderEntry(); toast("Note la quantité"); return; }
   if (!lot) { S.kpField = "eLot"; renderEntry(); toast("Note le numéro de lot"); return; }
+  if (E.edit) {
+    if (!S.db || S.readOnly) { toast("Non enregistré : cet appareil ne peut pas écrire.", 4000); return; }
+    S.entry = null; $("#eQty").dataset.fresh = "1";
+    if (E.back) openSheet(E.back); else closeSheets();
+    updateLine(E.edit, { qty, kg: kgv > 0 ? Math.round(kgv * 1000) / 1000 : 0, lot });
+    toast("Modifié · " + E.edit.name + " · lot " + lot + (kgv > 0 ? " · " + kgTxt(kgv) : ""), 3500); return;
+  }
   const p = E.p, id = saveLine(p, E.code, qty, kgv, lot); if (!id) return;
   S.entry = null; closeSheets(); $("#eQty").dataset.fresh = "1"; renderSaisie();
   afterScan(id, p, "lot " + lot + " · " + qTxt(qty) + (kgv > 0 ? " · " + kgTxt(kgv) : ""), [() => removeLine({ id, waiting: true })]);
