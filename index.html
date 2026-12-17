@@ -1549,7 +1549,12 @@ function linePrice(l, coop) {
   const ck = coop ? (PRICE_KG_COOPEF[l.pid] || 0) / 100 : 0, cu = coop ? PRICE_U_COOPEF[l.pid] || 0 : 0;
   if (/^2\d{12}$/.test(l.code || "")) {
     const e = parseInt(l.code.slice(7, 12), 10) / 100;
-    if (e > 0) { if (kg && ck) kg = Math.round(e / ck * 1000) / 1000; return { kg, unit: kg ? fr(e / kg, 2) + " €/kg" : fr(e, 2) + " €/pièce", amount: r2(e) }; }
+    if (e > 0) {
+      if (kg && ck) kg = Math.round(e / ck * 1000) / 1000;
+      /* €/kg du tarif plutôt que prix ÷ poids, qui tombe à quelques centimes près (poids arrondi au gramme sur l'étiquette) */
+      const tk = ck || (PRICE_KG[l.pid] || 0) / 100;
+      return { kg, unit: kg ? fr(tk && Math.abs(e / kg - tk) < 0.5 ? tk : e / kg, 2) + " €/kg" : fr(e, 2) + " €/pièce", amount: r2(e) };
+    }
   }
   if (kg && ck) return { kg, unit: fr(ck, 2) + " €/kg", amount: r2(kg * ck) };
   if (cu) return { kg, unit: fr(cu, 2) + " €/pièce", amount: r2(cu * qty) };
