@@ -206,6 +206,19 @@ table.rec tr.pn td { font-weight: 700; padding-top: 12px; border-bottom: 0; font
 .toast-undo { margin-left: 12px; border: 0; background: var(--money); color: #1b1404; border-radius: 8px; padding: 6px 10px; font-weight: 700; }
 .toast { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(90px + env(safe-area-inset-bottom, 0px)); z-index: 40; background: var(--ink); color: var(--bg);
   padding: 12px 18px; border-radius: 12px; max-width: calc(100% - 32px); font-weight: 700; text-align: center; box-shadow: 0 6px 24px rgb(0 0 0 / .25); }
+/* carte après un scan : nom, poids et lot en gros pour contrôler (demande utilisateur 18/12) */
+.toast.scan { width: calc(100% - 24px); max-width: 520px; padding: 14px 16px; text-align: left; display: flex; flex-direction: column; gap: 6px; background: var(--surface); color: var(--ink); border: 3px solid #2f7d4f; }
+.toast.scan .sc-name { font: 800 1.35rem/1.2 var(--f-display); }
+.toast.scan .sc-big { display: flex; gap: 10px; flex-wrap: wrap; }
+.toast.scan .sc-big div { flex: 1 1 120px; background: var(--bg); border-radius: 10px; padding: 6px 10px; }
+.toast.scan .sc-big span { display: block; font-size: .75rem; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
+.toast.scan .sc-big b { font: 800 1.7rem/1.15 var(--f-num); white-space: nowrap; }
+.toast.scan .sc-badge { font-weight: 800; color: #2f7d4f; font-size: 1.05rem; }
+.toast.scan .row { display: flex; gap: 8px; }
+.toast.scan .row button { flex: 1; border: 0; border-radius: 10px; padding: 12px; font-weight: 800; font-size: 1.05rem; }
+.toast.scan .sc-mod { background: var(--accent); color: var(--accent-ink); }
+.toast.scan .sc-undo { background: var(--money); color: #1b1404; }
+.toast.scan .sc-x { background: var(--bg); color: var(--ink); flex: 0 0 auto !important; }
 /* commandes clients */
 .cmdwarn { background: #fde3e0; border-left: 4px solid var(--danger); border-radius: 10px; padding: 10px 12px; font-weight: 700; text-align: left; width: 100%; border-top: 0; border-right: 0; border-bottom: 0; }
 .ocard { text-align: left; border: 0; width: 100%; }
@@ -496,7 +509,7 @@ const S = {
 /* ---------- toast & sheets ---------- */
 let toastT;
 function toast(msg, ms = 2600, undo, more) {
-  const t = $("#toast"); t.replaceChildren(el("span", null, msg)); t.hidden = false; clearTimeout(toastT);
+  const t = $("#toast"); t.className = "toast"; t.replaceChildren(el("span", null, msg)); t.hidden = false; clearTimeout(toastT);
   (more || []).forEach(([lbl, fn]) => { const b = el("button", "toast-undo", lbl); b.onclick = () => { t.hidden = true; fn(); }; t.append(b); });
   if (undo) { const b = el("button", "toast-undo", "Annuler"); b.onclick = () => { undo(); t.hidden = true; }; t.append(b); }
   toastT = setTimeout(() => t.hidden = true, ms);
@@ -1070,9 +1083,28 @@ function bigAlert(kind, title, msg, buttons, extra) {
 }
 const alertOpen = () => !$("#scanAlert").hidden;
 /* après chaque scan d'une commande : où il a été rangé, alerte s'il n'y est pas, commande prête toute seule quand tout est scanné */
+/* grande carte après un scan : produit, poids et lot bien lisibles, avec Modifier et Annuler */
+function scanCard(id, p, info, undo, badge) {
+  const ob = S.outbox.find(o => !o.col && o.id === id), l = ob ? { id, ...ob.doc, waiting: true } : S.lines.find(x => x.id === id);
+  if (!l) { toast(p.name + " · " + info + (badge ? " → " + badge : ""), 5000, undo); return; }
+  const t = $("#toast"); clearTimeout(toastT); t.className = "toast scan"; t.replaceChildren();
+  t.append(el("div", "sc-name", "✓ " + LABEL[l.type || S.view] + " · " + p.name));
+  const big = el("div", "sc-big");
+  const box = (lbl, v) => { const d = el("div"); d.append(el("span", null, lbl), el("b", null, v)); big.append(d); };
+  box("Poids", l.kg ? kgTxt(l.kg) : "—"); box("Lot", String(l.lot || "—"));
+  if ((l.qty || 1) !== 1) box("Quantité", qTxt(l.qty));
+  t.append(big);
+  if (badge) t.append(el("div", "sc-badge", "Commande : " + badge));
+  const r = el("div", "row"), m = el("button", "sc-mod", "Modifier"), u = el("button", "sc-undo", "Annuler"), x = el("button", "sc-x", "OK");
+  m.onclick = () => { t.hidden = true; const cur = (() => { const o2 = S.outbox.find(o => !o.col && o.id === id); return o2 ? { id, ...o2.doc, waiting: true } : S.lines.find(y => y.id === id); })(); if (cur) openEdit(cur); };
+  u.onclick = () => { t.hidden = true; undo && undo(); toast("Scan annulé · " + p.name, 3000); };
+  x.onclick = () => { t.hidden = true; };
+  r.append(m, u, x); t.append(r); t.hidden = false;
+  toastT = setTimeout(() => t.hidden = true, 12000);
+}
 function afterScan(id, p, info, undo) {
   const o = S.cmd && S.view === "vente" ? orderById(S.cmd) : null;
-  if (!o) { toast(LABEL[S.view] + " · " + p.name + " · " + info, 5000, undo[0], undo[1]); return; }
+  if (!o) { scanCard(id, p, info, undo[0]); return; }
   const P = orderProgress(o), it = P.items.find(x => x.lines.some(l => l.id === id));
   S.lastScan = id; renderCmdBox();
   if (!it) {
@@ -1084,7 +1116,7 @@ function afterScan(id, p, info, undo) {
     return;
   }
   beep(false);
-  toast("✓ " + p.name + " · " + info + " → " + itemBadge(it), 5000, undo[0], undo[1]);
+  scanCard(id, p, info, undo[0], itemBadge(it));
   if (P.complete && !o.done) {
     /* tout est scanné : on ne la marque pas prête tout de suite, on laisse vérifier les lots et les poids (demande utilisateur 17/12) */
     if (navigator.vibrate) try { navigator.vibrate([80, 60, 80, 60, 200]); } catch {}
