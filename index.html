@@ -1508,9 +1508,14 @@ async function loadBilan() {
   } catch (e) { if (seq === S.bSeq) toast("Bilan non chargé. Vérifie la connexion.", 4000); }
   finally { if (seq === S.bSeq) { S.bLoading = false; renderBilan(); } }
 }
+/* une saisie faite pour une commande va au client actuel de cette commande : si la commande change de client (ex. Gaillac passé en COOPEF), ses saisies suivent dans le bilan */
+function withOrderClient(l) {
+  const o = l.cmd && S.orders.find(x => x.id === l.cmd), c = o ? clientFor(o) : l.client;
+  return c && c !== l.client ? { ...l, client: c } : l;
+}
 function bilanLines() {
   const P = period(), have = new Set(S.bLines.map(l => l.id));
-  const all = S.bLines.concat(S.outbox.filter(o => !o.col && !have.has(o.id)).map(o => ({ id: o.id, ...o.doc }))).filter(l => l.day >= P.from && l.day <= P.to);
+  const all = S.bLines.concat(S.outbox.filter(o => !o.col && !have.has(o.id)).map(o => ({ id: o.id, ...o.doc }))).filter(l => l.day >= P.from && l.day <= P.to).map(withOrderClient);
   return S.bClient ? all.filter(l => l.client === S.bClient) : all;
 }
 /* client -> product -> lot, with sold and returned quantity and weight */
@@ -1539,7 +1544,7 @@ function renderBilan() {
   const P = period();
   $("#pDay").setAttribute("aria-pressed", String(S.bPeriod === "jour")); $("#pWeek").setAttribute("aria-pressed", String(S.bPeriod === "semaine")); $("#pMonth").setAttribute("aria-pressed", String(S.bPeriod === "mois"));
   $("#bLabel").textContent = P.label;
-  const sel = $("#bClient"), names = [...new Set([...clientNames(), ...S.bLines.map(l => l.client).filter(Boolean)])].sort((a, b) => a.localeCompare(b, "fr"));
+  const sel = $("#bClient"), names = [...new Set([...clientNames(), ...S.bLines.map(l => withOrderClient(l).client).filter(Boolean)])].sort((a, b) => a.localeCompare(b, "fr"));
   sel.replaceChildren(...[["", "Tous les clients"], ...names.map(n => [n, n])].map(([v, t]) => { const o = el("option", null, t); o.value = v; return o; }));
   sel.value = S.bClient;
   const tree = bilanTree(bilanLines()), T = tree.reduce((s, c) => ({ vq: s.vq + c.tot.vq, vk: s.vk + c.tot.vk, rq: s.rq + c.tot.rq, rk: s.rk + c.tot.rk }), { vq: 0, vk: 0, rq: 0, rk: 0 });
