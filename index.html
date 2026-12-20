@@ -743,15 +743,15 @@ function subscribeOrders() {
     if (!$("#sCmd").hidden && S.cOpen) renderOrder();
   }, () => {});
 }
-/* « PF SALVAGNAC », « PECHBONNIEU », « PF ALBI » (= Puygouzon) -> le client magasin de l'appli ; les marchés et le reste gardent le nom du lieu */
+/* « PF SALVAGNAC », « PECHBONNIEU », « PF ALBI » (= Puygouzon) -> le client magasin de l'appli ; les marchés, les RAGT (Albi, Castres, Graulhet, St Sulpice, Gaillac, Balma : chacun son client) et le reste gardent le nom du lieu */
 function lieuClient(lieu) {
-  const L = norm(lieu); if (!L || /^marche/.test(L)) return "";
+  const L = norm(lieu); if (!L || /^marche/.test(L) || /^ragt\b/.test(L)) return "";
   const names = clientNames();
   for (const n of names) { const town = norm(n).split(/\s+/).pop(); if (town.length > 3 && L.includes(town)) return n; }
   if (/\balbi\b/.test(L)) { const p = names.find(n => norm(n).includes("puygouzon")); if (p) return p; }
   return "";
 }
-const cap = s => String(s || "").toLowerCase().replace(/(^|[\s\-'])(\p{L})/gu, (m, a, b) => a + b.toUpperCase()).replace(/^Pf\b/, "PF");
+const cap = s => String(s || "").toLowerCase().replace(/(^|[\s\-'])(\p{L})/gu, (m, a, b) => a + b.toUpperCase()).replace(/^Pf\b/, "PF").replace(/^Ragt\b/, "RAGT");
 /* client choisi à la main pour un nom : retenu et réutilisé pour ses commandes des semaines suivantes (db "affectations") */
 const affKey = nom => slug("n " + nom);
 const lieuOf = o => { const l = cap(o.lieu) || "Sans lieu", c = lieuClient(o.lieu); return c ? c + " (" + l + ")" : l; };
