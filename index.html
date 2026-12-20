@@ -1193,9 +1193,16 @@ function isCoopef() {
   return /coopef/.test(norm((S.client || "") + " " + (o ? o.lieu + " " + clientFor(o) : "")));
 }
 function coopefPk(p) { return isCoopef() ? PRICE_KG_COOPEF[p.id] || 0 : 0; }
+/* La Pause fermière (tous les magasins) : étiquettes de foie gras frais à 50 €/kg et dénervé à 55 €/kg (demande utilisateur 20/12) */
+const PRICE_KG_PF = {"cana-foie-gras-frais":5000,"cana-foie-gras-frais-deveine":5500};
+function isPF() {
+  const o = S.cmd ? orderById(S.cmd) : null;
+  return /pause fermiere/.test(norm(S.client || "")) || !!(o && (/^pf\b/.test(norm(o.lieu)) || /pause fermiere/.test(norm(clientFor(o)))));
+}
+function pfPk(p) { return !isCoopef() && isPF() ? PRICE_KG_PF[p.id] || 0 : 0; }
 function labelKg(p, code, perKg) {
   if (!/^2\d{12}$/.test(code || "")) return null;
-  const cents = parseInt(code.slice(7, 12), 10), pk = coopefPk(p) || perKg || p.price || PRICE_KG[p.id] || 0;
+  const cents = parseInt(code.slice(7, 12), 10), pk = coopefPk(p) || pfPk(p) || perKg || p.price || PRICE_KG[p.id] || 0;
   if (!(cents > 0) || !(pk > 0)) return null;
   return Math.round(cents * 1000 / pk) / 1000;
 }
