@@ -1200,9 +1200,16 @@ function isPF() {
   return /pause fermiere/.test(norm(S.client || "")) || !!(o && (/^pf\b/.test(norm(o.lieu)) || /pause fermiere/.test(norm(clientFor(o)))));
 }
 function pfPk(p) { return !isCoopef() && isPF() ? PRICE_KG_PF[p.id] || 0 : 0; }
+/* RAGT (tous les magasins), tarif Noël donné par l'utilisateur le 21/12 : leurs étiquettes sont faites à ces prix */
+const PRICE_KG_RAGT = {"noel-chapon-eviscere-avec-abats":1595,"noel-oie-evisceree-avec-abats":1585,"noel-roti-de-magrets-fourre-au-foie-gras":3380,"noel-roti-de-chapon-farci":3380};
+function isRAGT() {
+  const o = S.cmd ? orderById(S.cmd) : null;
+  return /\bragt\b/.test(norm((S.client || "") + " " + (o ? o.lieu + " " + clientFor(o) : "")));
+}
+function ragtPk(p) { return !isCoopef() && isRAGT() ? PRICE_KG_RAGT[p.id] || 0 : 0; }
 function labelKg(p, code, perKg) {
   if (!/^2\d{12}$/.test(code || "")) return null;
-  const cents = parseInt(code.slice(7, 12), 10), pk = coopefPk(p) || pfPk(p) || perKg || p.price || PRICE_KG[p.id] || 0;
+  const cents = parseInt(code.slice(7, 12), 10), pk = coopefPk(p) || ragtPk(p) || pfPk(p) || perKg || p.price || PRICE_KG[p.id] || 0;
   if (!(cents > 0) || !(pk > 0)) return null;
   return Math.round(cents * 1000 / pk) / 1000;
 }
