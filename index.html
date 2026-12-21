@@ -1236,13 +1236,18 @@ function openEntry(p, code, perKg, pre) {
 function renderEntry() {
   renderLotChoices();
   ["eQty", "eKg", "eLot"].forEach(id => $("#" + id).classList.toggle("on", S.kpField === id));
+  const kc = $("#eKeyComma"); if (kc) kc.textContent = S.kpField === "eLot" ? "X" : ",";
   const q = num($("#eQty").value);
   $("#eOk").disabled = !(q > 0) || !$("#eLot").value.trim();
   $("#eOk").textContent = !$("#eLot").value.trim() ? "Note le numéro de lot" : S.entry && S.entry.edit ? "Enregistrer la modification" : "Enregistrer · " + LABEL[S.view].toLowerCase();
 }
+/* deux lots s'écrivent « 8341X8342 » : le × (ou *) du clavier des chiffres devient X */
+const lotFix = v => String(v || "").replace(/[×✕✖*xX]/g, "X");
+$("#eLot").addEventListener("input", () => { const i = $("#eLot"), v = lotFix(i.value); if (v !== i.value) i.value = v; });
 $$("[data-kp]").forEach(i => { i.addEventListener("focus", () => { S.kpField = i.id; renderEntry(); }); i.addEventListener("input", renderEntry); i.addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); if (!$("#eOk").disabled) $("#eOk").click(); } }); });
 ["7", "8", "9", "⌫", "4", "5", "6", "C", "1", "2", "3", ",", "0", "00", "→", "OK"].forEach(k => {
   const b = el("button", null, k); b.type = "button";
+  if (k === ",") b.id = "eKeyComma";
   if (k === "OK") { b.style.background = "var(--accent)"; b.style.color = "var(--accent-ink)"; }
   b.onclick = () => {
     if (k === "OK") { $("#eOk").click(); return; }
@@ -1250,7 +1255,7 @@ $$("[data-kp]").forEach(i => { i.addEventListener("focus", () => { S.kpField = i
     const i = $("#" + S.kpField);
     if (k === "⌫") i.value = i.value.slice(0, -1);
     else if (k === "C") i.value = "";
-    else if (k === ",") { if (S.kpField !== "eLot" && !i.value.includes(",")) i.value = (i.value || "0") + ","; }
+    else if (k === ",") { if (S.kpField === "eLot") i.value += "X"; else if (!i.value.includes(",")) i.value = (i.value || "0") + ","; }
     else i.value = (i.dataset.fresh === "1" ? "" : i.value) + k;
     i.dataset.fresh = ""; renderEntry();
   };
@@ -1261,7 +1266,7 @@ $("#eKeys").addEventListener("pointerdown", e => e.preventDefault());
 $("#eQty").dataset.fresh = "1";
 $("#eOk").addEventListener("click", () => {
   const E = S.entry; if (!E) return;
-  const qty = num($("#eQty").value), kgv = num($("#eKg").value), lot = $("#eLot").value.trim().toUpperCase();
+  const qty = num($("#eQty").value), kgv = num($("#eKg").value), lot = lotFix($("#eLot").value.trim().toUpperCase());
   if (!(qty > 0)) { S.kpField = "eQty"; renderEntry(); toast("Note la quantité"); return; }
   if (!lot) { S.kpField = "eLot"; renderEntry(); toast("Note le numéro de lot"); return; }
   if (E.edit) {
