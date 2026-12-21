@@ -969,7 +969,7 @@ $("#oGo").onclick = () => {
 const stem = w => w.replace(/[^a-z0-9]/g, "").replace(/[sx]$/, "").replace(/e$/, "");
 const MW_SKIP = new Set(["de", "du", "des", "au", "aux", "avec", "et", "la", "le", "les", "a", "en", "env", "g", "gr", "kg", "kgs", "bocal", "bocaux", "paq", "pot", "pots", "piece", "pieces", "sou", "vide", "chaud", "s", "x", "p", "pa", "abat", "eviscere", "evisceree", "entier", "entiere"].map(stem));
 function mWords(s) {
-  return norm(s).replace(/\bfg\b/g, "foie gras").replace(/\bnon\s+denerve/g, "nondenerve").replace(/mi[\s-]?cuit/g, "micuit").replace(/(\d)\s*(g|gr|kgs?)\b/g, "$1 $2")
+  return norm(s).replace(/\bcanettes?\b|\bcanards?\s+maigres?\b/g, "cane").replace(/\bfg\b/g, "foie gras").replace(/\bnon\s+denerve/g, "nondenerve").replace(/mi[\s-]?cuit/g, "micuit").replace(/(\d)\s*(g|gr|kgs?)\b/g, "$1 $2")
     .split(/[^a-z0-9]+/).filter(w => w && !/^\d/.test(w)).map(stem).filter(w => w.length > 1 && !MW_SKIP.has(w));
 }
 /* taille d'un bocal (« 590g », « 500G »), pas un poids approximatif (« env.400g ») */
