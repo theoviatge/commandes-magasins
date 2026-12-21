@@ -1973,6 +1973,21 @@ function seedProducts() {
 
 /* ---------- sync with the Google Sheet (Apps Script web app) ---------- */
 let syncing = false, syncT = 0;
+/* lots doubles : écrits avec la petite étoile (8341*8342), demande utilisateur du 21/12 ; corrige les anciens « 8341X8342 » */
+function migrateLotStar() {
+  const fx = v => typeof v === "string" ? v.replace(/(\d)[xX×](?=\d)/g, "$1*") : v;
+  let n = 0;
+  for (const r of Object.values(ST.recs)) {
+    if (r.deleted || !r.data || !["lignes", "bons", "lots"].includes(r.col)) continue;
+    const before = JSON.stringify(r.data), d = JSON.parse(before);
+    Object.keys(d).forEach(k => { if (/^lot/.test(k)) d[k] = fx(d[k]); });
+    if (Array.isArray(d.active)) d.active = d.active.map(fx);
+    if (Array.isArray(d.lines)) d.lines.forEach(l => { if (l && typeof l === "object") Object.keys(l).forEach(k => { if (/^lot/.test(k)) l[k] = fx(l[k]); }); });
+    if (JSON.stringify(d) !== before) { r.data = d; r.updatedAt = Date.now(); r.dirty = true; n++; }
+  }
+  if (n) { persist(); notify(new Set(["lignes", "bons", "lots"])); }
+  return n;
+}
 function scheduleSync(ms) { clearTimeout(syncT); syncT = setTimeout(syncNow, ms); }
 function dirtyCount() { let n = 0; for (const r of Object.values(ST.recs)) if (r.dirty) n++; return n; }
 async function syncNow() {
@@ -2006,6 +2021,7 @@ async function syncNow() {
     if (typeof res.max === "number" && res.max > ST.lastSrv) ST.lastSrv = res.max;
     /* an empty sheet: this phone sends the catalogue once */
     if (first && !gotProducts) { let n = 0; Object.values(ST.recs).forEach(r => { if (r.col === "products" && r.seed) { r.dirty = true; n++; } }); if (n) scheduleSync(500); }
+    if (migrateLotStar()) scheduleSync(1500);
     ST.lastSync = new Date().toISOString(); ST.lastErr = ""; S.offline = false;
   } catch (e) {
     ST.lastErr = String((e && e.message) || e || "erreur");
