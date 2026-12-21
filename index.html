@@ -866,21 +866,21 @@ function renderCommandes() {
   days.forEach(d => {
     const list = all.filter(o => o.day === d && !o.absent), left = list.filter(o => !o.done).length;
     const b = el("button", null, dayLbl(d) + (list.length ? " · " + (left ? left + " à faire" : "tout prêt ✓") : ""));
-    b.setAttribute("aria-pressed", String(!S.cCli && S.cDay === d)); b.onclick = () => { S.cDay = d; S.cCli = ""; renderCommandes(); }; dw.append(b);
+    b.setAttribute("aria-pressed", String(S.cDay === d)); b.onclick = () => { S.cDay = d; renderCommandes(); }; dw.append(b);
   });
   if (old.length) { const b = el("button", null, S.cOld ? "Cacher les anciennes" : "Anciennes (" + old.length + " jour" + (old.length > 1 ? "s" : "") + ")"); b.onclick = () => { S.cOld = !S.cOld; S.cDay = ""; renderCommandes(); }; dw.append(b); }
   const nq = norm(S.cq);
   const list = $("#cList"); list.replaceChildren();
   if (!all.length) { list.append(el("div", "empty", "Aucune commande. Touche « Importer la feuille de commandes » et choisis le PDF.")); $("#cSub").textContent = ""; return; }
   /* liste déroulante des clients : un client choisi = toutes ses commandes des jours affichés ; onglets À préparer (par défaut) / Prêtes / Toutes (demande utilisateur 17/12) */
-  const inDays = all.filter(o => days.includes(o.day));
+  const inDays = all.filter(o => o.day === S.cDay); /* client choisi = ses commandes du jour choisi seulement (demande utilisateur 21/12) */
   const cliNames = [...new Set(inDays.map(clientFor))].sort((a, b) => a.localeCompare(b, "fr"));
   if (S.cCli && !cliNames.includes(S.cCli)) S.cCli = "";
   const cs = $("#cClient");
   cs.replaceChildren(el("option", null, "Tous les clients (jour choisi)"), ...cliNames.map(n => { const left = inDays.filter(o => clientFor(o) === n && !o.done && !o.absent).length; const op = el("option", null, n + " · " + (left ? left + " à préparer" : "tout prêt ✓")); op.value = n; return op; }));
   cs.options[0].value = ""; cs.value = S.cCli;
-  const multi = !!(nq || S.cCli);
-  const base = all.filter(o => nq ? norm(o.nom + " " + o.lieu + " " + clientFor(o)).includes(nq) : S.cCli ? clientFor(o) === S.cCli && days.includes(o.day) : o.day === S.cDay);
+  const multi = !!nq;
+  const base = all.filter(o => nq ? norm(o.nom + " " + o.lieu + " " + clientFor(o)).includes(nq) : S.cCli ? clientFor(o) === S.cCli && o.day === S.cDay : o.day === S.cDay);
   S.cBase = base;
   const isTodo = o => (!o.done && !o.absent) || o.changed, nTodo = base.filter(isTodo).length, nDone = base.filter(o => o.done && !o.changed).length;
   $$("#cTab button").forEach(b => { const t = b.dataset.t; b.setAttribute("aria-pressed", String(S.cTab === t)); b.textContent = t === "todo" ? "À préparer (" + nTodo + ")" : t === "done" ? "Prêtes (" + nDone + ")" : "Toutes (" + base.length + ")"; });
@@ -1730,7 +1730,7 @@ $("#cPrepXlsx").onclick = async () => {
   const orders = (S.cBase || []).filter(o => (!o.done && !o.absent) || o.changed)
     .sort((a, b) => a.day.localeCompare(b.day) || lieuOf(a).localeCompare(lieuOf(b), "fr") || a.nom.localeCompare(b.nom, "fr"));
   if (!orders.length) { toast("Rien à préparer dans les commandes affichées", 3000); return; }
-  const what = S.cq ? "recherche « " + S.cq + " »" : S.cCli ? S.cCli : dayLbl(S.cDay);
+  const what = S.cq ? "recherche « " + S.cq + " »" : S.cCli ? S.cCli + " · " + dayLbl(S.cDay) : dayLbl(S.cDay);
   const det = [["À préparer · " + what + " · au " + new Date().toLocaleDateString("fr-FR") + " " + hhmm(new Date().toISOString())], [],
     ["Jour", "Lieu", "Commande de", "Client", "Rayon", "Produit", "Quantité demandée", "Poids demandé (kg)", "Déjà scanné", "Reste à préparer", "Remarques"]], dB = [0, 2];
   const tot = new Map();
