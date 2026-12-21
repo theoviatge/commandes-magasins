@@ -743,15 +743,15 @@ function subscribeOrders() {
     if (!$("#sCmd").hidden && S.cOpen) renderOrder();
   }, () => {});
 }
-/* « PF SALVAGNAC », « PECHBONNIEU », « PF ALBI » (= Puygouzon) -> le client magasin de l'appli ; les marchés et le reste gardent le nom du lieu */
+/* « PF SALVAGNAC », « PECHBONNIEU », « PF ALBI » (= Puygouzon) -> le client magasin de l'appli ; les marchés, les RAGT (Albi, Castres, Graulhet, St Sulpice, Gaillac, Balma : chacun son client) et le reste gardent le nom du lieu */
 function lieuClient(lieu) {
-  const L = norm(lieu); if (!L || /^marche/.test(L)) return "";
+  const L = norm(lieu); if (!L || /^marche/.test(L) || /^ragt\b/.test(L)) return "";
   const names = clientNames();
   for (const n of names) { const town = norm(n).split(/\s+/).pop(); if (town.length > 3 && L.includes(town)) return n; }
   if (/\balbi\b/.test(L)) { const p = names.find(n => norm(n).includes("puygouzon")); if (p) return p; }
   return "";
 }
-const cap = s => String(s || "").toLowerCase().replace(/(^|[\s\-'])(\p{L})/gu, (m, a, b) => a + b.toUpperCase()).replace(/^Pf\b/, "PF");
+const cap = s => String(s || "").toLowerCase().replace(/(^|[\s\-'])(\p{L})/gu, (m, a, b) => a + b.toUpperCase()).replace(/^Pf\b/, "PF").replace(/^Ragt\b/, "RAGT");
 /* client choisi à la main pour un nom : retenu et réutilisé pour ses commandes des semaines suivantes (db "affectations") */
 const affKey = nom => slug("n " + nom);
 const lieuOf = o => { const l = cap(o.lieu) || "Sans lieu", c = lieuClient(o.lieu); return c ? c + " (" + l + ")" : l; };
@@ -1193,9 +1193,16 @@ function isCoopef() {
   return /coopef/.test(norm((S.client || "") + " " + (o ? o.lieu + " " + clientFor(o) : "")));
 }
 function coopefPk(p) { return isCoopef() ? PRICE_KG_COOPEF[p.id] || 0 : 0; }
+/* La Pause fermière (tous les magasins) : étiquettes de foie gras frais à 50 €/kg et dénervé à 55 €/kg (demande utilisateur 20/12) */
+const PRICE_KG_PF = {"cana-foie-gras-frais":5000,"cana-foie-gras-frais-deveine":5500};
+function isPF() {
+  const o = S.cmd ? orderById(S.cmd) : null;
+  return /pause fermiere/.test(norm(S.client || "")) || !!(o && (/^pf\b/.test(norm(o.lieu)) || /pause fermiere/.test(norm(clientFor(o)))));
+}
+function pfPk(p) { return !isCoopef() && isPF() ? PRICE_KG_PF[p.id] || 0 : 0; }
 function labelKg(p, code, perKg) {
   if (!/^2\d{12}$/.test(code || "")) return null;
-  const cents = parseInt(code.slice(7, 12), 10), pk = coopefPk(p) || perKg || p.price || PRICE_KG[p.id] || 0;
+  const cents = parseInt(code.slice(7, 12), 10), pk = coopefPk(p) || pfPk(p) || perKg || p.price || PRICE_KG[p.id] || 0;
   if (!(cents > 0) || !(pk > 0)) return null;
   return Math.round(cents * 1000 / pk) / 1000;
 }
@@ -1229,13 +1236,18 @@ function openEntry(p, code, perKg, pre) {
 function renderEntry() {
   renderLotChoices();
   ["eQty", "eKg", "eLot"].forEach(id => $("#" + id).classList.toggle("on", S.kpField === id));
+  const kc = $("#eKeyComma"); if (kc) kc.textContent = S.kpField === "eLot" ? "X" : ",";
   const q = num($("#eQty").value);
   $("#eOk").disabled = !(q > 0) || !$("#eLot").value.trim();
   $("#eOk").textContent = !$("#eLot").value.trim() ? "Note le numéro de lot" : S.entry && S.entry.edit ? "Enregistrer la modification" : "Enregistrer · " + LABEL[S.view].toLowerCase();
 }
+/* deux lots s'écrivent « 8341X8342 » : le × (ou *) du clavier des chiffres devient X */
+const lotFix = v => String(v || "").replace(/[×✕✖*xX]/g, "X");
+$("#eLot").addEventListener("input", () => { const i = $("#eLot"), v = lotFix(i.value); if (v !== i.value) i.value = v; });
 $$("[data-kp]").forEach(i => { i.addEventListener("focus", () => { S.kpField = i.id; renderEntry(); }); i.addEventListener("input", renderEntry); i.addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); if (!$("#eOk").disabled) $("#eOk").click(); } }); });
 ["7", "8", "9", "⌫", "4", "5", "6", "C", "1", "2", "3", ",", "0", "00", "→", "OK"].forEach(k => {
   const b = el("button", null, k); b.type = "button";
+  if (k === ",") b.id = "eKeyComma";
   if (k === "OK") { b.style.background = "var(--accent)"; b.style.color = "var(--accent-ink)"; }
   b.onclick = () => {
     if (k === "OK") { $("#eOk").click(); return; }
@@ -1243,7 +1255,7 @@ $$("[data-kp]").forEach(i => { i.addEventListener("focus", () => { S.kpField = i
     const i = $("#" + S.kpField);
     if (k === "⌫") i.value = i.value.slice(0, -1);
     else if (k === "C") i.value = "";
-    else if (k === ",") { if (S.kpField !== "eLot" && !i.value.includes(",")) i.value = (i.value || "0") + ","; }
+    else if (k === ",") { if (S.kpField === "eLot") i.value += "X"; else if (!i.value.includes(",")) i.value = (i.value || "0") + ","; }
     else i.value = (i.dataset.fresh === "1" ? "" : i.value) + k;
     i.dataset.fresh = ""; renderEntry();
   };
@@ -1254,7 +1266,7 @@ $("#eKeys").addEventListener("pointerdown", e => e.preventDefault());
 $("#eQty").dataset.fresh = "1";
 $("#eOk").addEventListener("click", () => {
   const E = S.entry; if (!E) return;
-  const qty = num($("#eQty").value), kgv = num($("#eKg").value), lot = $("#eLot").value.trim().toUpperCase();
+  const qty = num($("#eQty").value), kgv = num($("#eKg").value), lot = lotFix($("#eLot").value.trim().toUpperCase());
   if (!(qty > 0)) { S.kpField = "eQty"; renderEntry(); toast("Note la quantité"); return; }
   if (!lot) { S.kpField = "eLot"; renderEntry(); toast("Note le numéro de lot"); return; }
   if (E.edit) {
