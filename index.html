@@ -969,7 +969,7 @@ $("#oGo").onclick = () => {
 const stem = w => w.replace(/[^a-z0-9]/g, "").replace(/[sx]$/, "").replace(/e$/, "");
 const MW_SKIP = new Set(["de", "du", "des", "au", "aux", "avec", "et", "la", "le", "les", "a", "en", "env", "g", "gr", "kg", "kgs", "bocal", "bocaux", "paq", "pot", "pots", "piece", "pieces", "sou", "vide", "chaud", "s", "x", "p", "pa", "abat", "eviscere", "evisceree", "entier", "entiere"].map(stem));
 function mWords(s) {
-  return norm(s).replace(/\bfg\b/g, "foie gras").replace(/\bnon\s+denerve/g, "nondenerve").replace(/mi[\s-]?cuit/g, "micuit").replace(/(\d)\s*(g|gr|kgs?)\b/g, "$1 $2")
+  return norm(s).replace(/\bcanettes?\b|\bcanards?\s+maigres?\b/g, "cane").replace(/\bfg\b/g, "foie gras").replace(/\bnon\s+denerve/g, "nondenerve").replace(/mi[\s-]?cuit/g, "micuit").replace(/(\d)\s*(g|gr|kgs?)\b/g, "$1 $2")
     .split(/[^a-z0-9]+/).filter(w => w && !/^\d/.test(w)).map(stem).filter(w => w.length > 1 && !MW_SKIP.has(w));
 }
 /* taille d'un bocal (« 590g », « 500G »), pas un poids approximatif (« env.400g ») */
@@ -1200,9 +1200,23 @@ function isPF() {
   return /pause fermiere/.test(norm(S.client || "")) || !!(o && (/^pf\b/.test(norm(o.lieu)) || /pause fermiere/.test(norm(clientFor(o)))));
 }
 function pfPk(p) { return !isCoopef() && isPF() ? PRICE_KG_PF[p.id] || 0 : 0; }
+/* RAGT (tous les magasins), tarif Noël donné par l'utilisateur le 21/12 : leurs étiquettes sont faites à ces prix */
+const PRICE_KG_RAGT = {"noel-chapon-eviscere-avec-abats":1595,"noel-oie-evisceree-avec-abats":1585,"noel-roti-de-magrets-fourre-au-foie-gras":3380,"noel-roti-de-chapon-farci":3380};
+function isRAGT() {
+  const o = S.cmd ? orderById(S.cmd) : null;
+  return /\bragt\b/.test(norm((S.client || "") + " " + (o ? o.lieu + " " + clientFor(o) : "")));
+}
+function ragtPk(p) { return !isCoopef() && isRAGT() ? PRICE_KG_RAGT[p.id] || 0 : 0; }
+/* Jardinerie Solignac, prix de vente à étiqueter donnés le 21/12 : chapon 14,50 et oie 14,90 €/kg ; le reste (rôti de chapon…) à nos prix */
+const PRICE_KG_SOLIGNAC = {"noel-chapon-eviscere-avec-abats":1450,"noel-oie-evisceree-avec-abats":1490};
+function isSolignac() {
+  const o = S.cmd ? orderById(S.cmd) : null;
+  return /solignac/.test(norm((S.client || "") + " " + (o ? o.lieu + " " + clientFor(o) : "")));
+}
+function solignacPk(p) { return !isCoopef() && isSolignac() ? PRICE_KG_SOLIGNAC[p.id] || 0 : 0; }
 function labelKg(p, code, perKg) {
   if (!/^2\d{12}$/.test(code || "")) return null;
-  const cents = parseInt(code.slice(7, 12), 10), pk = coopefPk(p) || pfPk(p) || perKg || p.price || PRICE_KG[p.id] || 0;
+  const cents = parseInt(code.slice(7, 12), 10), pk = coopefPk(p) || ragtPk(p) || solignacPk(p) || pfPk(p) || perKg || p.price || PRICE_KG[p.id] || 0;
   if (!(cents > 0) || !(pk > 0)) return null;
   return Math.round(cents * 1000 / pk) / 1000;
 }
