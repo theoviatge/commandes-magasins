@@ -395,7 +395,7 @@ table.rec tr.pn td { font-weight: 700; padding-top: 12px; border-bottom: 0; font
     <div class="efields">
       <div class="field"><label class="label" for="eQty" id="eQtyLbl">Quantité</label><input id="eQty" class="big" inputmode="decimal" autocomplete="off" data-kp></div>
       <div class="field"><label class="label" for="eKg">Poids (kg)</label><input id="eKg" class="big" inputmode="decimal" placeholder="0,000" autocomplete="off" data-kp></div>
-      <div class="field full"><label class="label" for="eLot">Lot</label><input id="eLot" class="big lotin" maxlength="20" placeholder="1313" autocomplete="off" data-kp></div>
+      <div class="field full"><label class="label" for="eLot">Lot</label><input id="eLot" class="big lotin" inputmode="tel" maxlength="20" placeholder="1313" autocomplete="off" data-kp></div>
     </div>
     <div class="field"><span class="label">Lots en cours pour ce produit (tous clients)</span><div class="lotlist" id="eRecent"></div></div>
     <div class="keypad" id="eKeys"></div>
@@ -1236,7 +1236,7 @@ function openEntry(p, code, perKg, pre) {
 function renderEntry() {
   renderLotChoices();
   ["eQty", "eKg", "eLot"].forEach(id => $("#" + id).classList.toggle("on", S.kpField === id));
-  const kc = $("#eKeyComma"); if (kc) kc.textContent = S.kpField === "eLot" ? "X" : ",";
+  const kc = $("#eKeyComma"); if (kc) kc.textContent = S.kpField === "eLot" ? "*" : ",";
   const q = num($("#eQty").value);
   $("#eOk").disabled = !(q > 0) || !$("#eLot").value.trim();
   $("#eOk").textContent = !$("#eLot").value.trim() ? "Note le numéro de lot" : S.entry && S.entry.edit ? "Enregistrer la modification" : "Enregistrer · " + LABEL[S.view].toLowerCase();
