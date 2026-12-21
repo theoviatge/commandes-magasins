@@ -736,9 +736,19 @@ $("#q").addEventListener("input", e => { S.q = e.target.value; renderSaisie(); }
 const JOURS = ["dim.", "lun.", "mar.", "mer.", "jeu.", "ven.", "sam."];
 function orderById(id) { return S.orders.find(o => o.id === id) || null; }
 function setOrder(id, patch) { const o = orderById(id); if (!o) return; Object.assign(o, patch); const { id: _, ...d } = o; S.db.collection("commandes").doc(id).set(d); }
+/* une commande qui n'a que du foie gras chaud est prête d'office, une seule fois (si on la remet « à préparer », elle le reste) */
+function autoChaud() {
+  const at = new Date().toISOString();
+  S.orders.forEach(o => {
+    if (o.done || o.absent || o.autoDone) return;
+    const it = orderItems(o);
+    if (it.length && it.every(x => x.chaud)) setOrder(o.id, { done: true, doneAt: at, autoDone: true });
+  });
+}
 function subscribeOrders() {
   S.db.collection("commandes").limit(5000).onSnapshot(snap => {
     S.orders = snap.docs.map(d => ({ id: d.id, ...d.data() })).filter(o => o && typeof o.nom === "string");
+    autoChaud();
     renderCommandes(); if (S.cmd) renderSaisie();
     if (!$("#sCmd").hidden && S.cOpen) renderOrder();
   }, () => {});
@@ -979,7 +989,7 @@ function orderItems(o) {
     const body = text.replace(/^(Canards sans foie|Foie gras sous vide|Foie gras chaud)\s*:\s*/, "");
     const k = body.match(/^\s*(\d+(?:[.,]\d+)?)\s*kgs?\b/i), m = !k && body.match(/^\s*(\d+)\b(?![,.]\d)/);
     const core = text.replace(/\([^)]*\)?/g, " ").replace(/\s:\s/, " "), fresh = /^Foie gras (sous vide|chaud)/.test(text);
-    return { text, need: m ? +m[1] : 0, kgNeed: k ? num(k[1]) : 0, words: new Set(mWords(core)), size: fresh ? 0 : jarSize(core), jar: /\b(boca(l|ux)|pots?)\b/i.test(text), fresh };
+    return { text, need: m ? +m[1] : 0, kgNeed: k ? num(k[1]) : 0, words: new Set(mWords(core)), size: fresh ? 0 : jarSize(core), jar: /\b(boca(l|ux)|pots?)\b/i.test(text), fresh, chaud: /^Foie gras chaud/.test(text) };
   });
 }
 let vocab = null, vocabN = -1;
@@ -997,7 +1007,8 @@ function matchScore(it, p) {
   if (it.fresh && ps) s -= 1;
   return s > 0 ? s : null;
 }
-const itemDone = it => it.kgNeed ? it.kg >= it.kgNeed * 0.9 : it.need ? it.got >= it.need : false;
+/* foie gras chaud : affiché mais pas à scanner, fait d'office (demande utilisateur 21/12) */
+const itemDone = it => it.chaud ? true : it.kgNeed ? it.kg >= it.kgNeed * 0.9 : it.need ? it.got >= it.need : false;
 function orderProgress(o, lines) {
   const items = orderItems(o).map(it => ({ ...it, got: 0, kg: 0, lines: [] })), extra = [];
   (lines || orderLines(o.id)).slice().sort((a, b) => (a.at || "").localeCompare(b.at || "")).forEach(l => {
@@ -1015,7 +1026,7 @@ function orderProgress(o, lines) {
   const counted = items.filter(it => it.need || it.kgNeed);
   return { items, extra, nDone: counted.filter(itemDone).length, nAll: counted.length, complete: counted.length > 0 && counted.every(itemDone) };
 }
-const itemBadge = it => it.kgNeed ? (itemDone(it) ? "Fait ✓ " : "") + fr(it.kg, 3) + " / " + fr(it.kgNeed, 3) + " kg" : it.need ? (itemDone(it) ? (it.got > it.need ? "⚠ " + qTxt(it.got) + "/" + it.need + " en trop" : "Fait ✓") : qTxt(it.got) + "/" + it.need) : (it.got ? qTxt(it.got) + " scanné" : "");
+const itemBadge = it => it.chaud && !it.got && !it.kg ? "Fait ✓ (chaud, pas à scanner)" : it.kgNeed ? (itemDone(it) ? "Fait ✓ " : "") + fr(it.kg, 3) + " / " + fr(it.kgNeed, 3) + " kg" : it.need ? (itemDone(it) ? (it.got > it.need ? "⚠ " + qTxt(it.got) + "/" + it.need + " en trop" : "Fait ✓") : qTxt(it.got) + "/" + it.need) : (it.got ? qTxt(it.got) + " scanné" : "");
 const lineTxt = l => l.name + " · lot " + l.lot + (l.kg ? " · " + kgTxt(l.kg) : "") + ((l.qty || 1) !== 1 ? " · ×" + qTxt(l.qty) : "");
 /* la liste de la commande avec, pour chaque ligne, où on en est et ce qui a été scanné (lot, poids) */
 function progressList(o, hl, edit) {
