@@ -1207,9 +1207,16 @@ function isRAGT() {
   return /\bragt\b/.test(norm((S.client || "") + " " + (o ? o.lieu + " " + clientFor(o) : "")));
 }
 function ragtPk(p) { return !isCoopef() && isRAGT() ? PRICE_KG_RAGT[p.id] || 0 : 0; }
+/* Jardinerie Solignac, prix de vente à étiqueter donnés le 21/12 : chapon 14,50 et oie 14,90 €/kg ; le reste (rôti de chapon…) à nos prix */
+const PRICE_KG_SOLIGNAC = {"noel-chapon-eviscere-avec-abats":1450,"noel-oie-evisceree-avec-abats":1490};
+function isSolignac() {
+  const o = S.cmd ? orderById(S.cmd) : null;
+  return /solignac/.test(norm((S.client || "") + " " + (o ? o.lieu + " " + clientFor(o) : "")));
+}
+function solignacPk(p) { return !isCoopef() && isSolignac() ? PRICE_KG_SOLIGNAC[p.id] || 0 : 0; }
 function labelKg(p, code, perKg) {
   if (!/^2\d{12}$/.test(code || "")) return null;
-  const cents = parseInt(code.slice(7, 12), 10), pk = coopefPk(p) || ragtPk(p) || pfPk(p) || perKg || p.price || PRICE_KG[p.id] || 0;
+  const cents = parseInt(code.slice(7, 12), 10), pk = coopefPk(p) || ragtPk(p) || solignacPk(p) || pfPk(p) || perKg || p.price || PRICE_KG[p.id] || 0;
   if (!(cents > 0) || !(pk > 0)) return null;
   return Math.round(cents * 1000 / pk) / 1000;
 }
