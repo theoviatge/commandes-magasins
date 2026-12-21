@@ -563,7 +563,17 @@ function setView(v) {
   if (v === "bilan") { if (!S.bClient && S.client) S.bClient = ""; loadBilan(); }
   renderAll();
   /* au retour d'une commande, la liste se replace sur cette commande au lieu du haut de la page */
-  if (backTo) { const c = document.querySelector('#cList [data-id="' + backTo + '"]'); if (c) c.scrollIntoView({ block: "center" }); }
+  if (backTo) {
+    let c = document.querySelector('#cList [data-id="' + backTo + '"]');
+    /* commande prête = sortie de « À préparer » : on se place sur celle qui la suivait (demande utilisateur 21/12) */
+    const o = !c && orderById(backTo);
+    if (o) {
+      const after = x => x.day.localeCompare(o.day) || lieuOf(x).localeCompare(lieuOf(o), "fr") || x.nom.localeCompare(o.nom, "fr");
+      const cards = [...document.querySelectorAll("#cList [data-id]")];
+      c = cards.find(k => { const x = orderById(k.dataset.id); return x && after(x) > 0; }) || cards[cards.length - 1];
+    }
+    if (c) c.scrollIntoView({ block: "center" });
+  }
 }
 $$("nav.tabs button").forEach(b => b.addEventListener("click", () => setView(b.dataset.view)));
 
