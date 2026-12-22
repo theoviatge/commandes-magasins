@@ -1769,9 +1769,11 @@ function linePrice(l, coop) {
   }
   if (kg && ck) return { kg, unit: fr(ck, 2) + " €/kg", amount: r2(kg * ck) };
   if (cu) return { kg, unit: fr(cu, 2) + " €/pièce", amount: r2(cu * qty) };
-  const pk = (PRICE_KG[l.pid] || 0) / 100;
+  /* prix saisi sur le produit (champ price, en centimes : €/kg ou €/pièce selon l'unité) quand il n'est pas dans les tarifs de l'appli */
+  const prod = S.products.find(x => x.id === l.pid), own = prod && prod.price > 0 ? prod.price / 100 : 0, ownKg = prod && prod.unit === "kg";
+  const pk = (PRICE_KG[l.pid] || 0) / 100 || (ownKg ? own : 0);
   if (kg && pk) return { kg, unit: fr(pk, 2) + " €/kg", amount: r2(kg * pk) };
-  const pu = (PRICE_U[l.pid] || 0) / 100;
+  const pu = (PRICE_U[l.pid] || 0) / 100 || (prod && !ownKg ? own : 0);
   if (pu) return { kg, unit: fr(pu, 2) + " €/pièce", amount: r2(pu * qty) };
   return { kg, unit: "", amount: null };
 }
