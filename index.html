@@ -1264,7 +1264,8 @@ function isSolignac() {
 function solignacPk(p) { return !isCoopef() && isSolignac() ? PRICE_KG_SOLIGNAC[p.id] || 0 : 0; }
 function labelKg(p, code, perKg) {
   if (!/^2\d{12}$/.test(code || "")) return null;
-  const cents = parseInt(code.slice(7, 12), 10), pk = coopefPk(p) || ragtPk(p) || solignacPk(p) || pfPk(p) || perKg || p.price || PRICE_KG[p.id] || 0;
+  /* étiquettes en 24xxxxx (ex. chapon RAGT 2405585) : la balance code le prix en FRANCS -> on le repasse en centimes d'euro */
+  const raw = parseInt(code.slice(7, 12), 10), cents = /^24/.test(code) ? Math.round(raw / 6.55957) : raw, pk = coopefPk(p) || ragtPk(p) || solignacPk(p) || pfPk(p) || perKg || p.price || PRICE_KG[p.id] || 0;
   if (!(cents > 0) || !(pk > 0)) return null;
   return Math.round(cents * 1000 / pk) / 1000;
 }
