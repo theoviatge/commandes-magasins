@@ -1547,7 +1547,7 @@ function renderScanList() {
 $("#scanQ").addEventListener("input", () => { S.scanCat = null; renderScanList(); });
 async function linkEan(p, key) {
   if (!key || codesOf(p).some(c => c.ean === key) || !S.db || S.readOnly) return;
-  p.codes = codesOf(p).map(c => ({ ean: c.ean })).concat({ ean: key });
+  p.codes = codesOf(p).map(c => c.price > 0 ? { ean: c.ean, price: c.price } : { ean: c.ean }).concat({ ean: key });
   try { await tracked(S.db.collection("products").doc(p.id).update({ codes: p.codes })); toast("Code " + key + " relié à " + p.name); } catch {}
 }
 
