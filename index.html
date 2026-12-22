@@ -1266,7 +1266,9 @@ function solignacPk(p) { return !isCoopef() && isSolignac() ? PRICE_KG_SOLIGNAC[
 function labelCents(code) { const raw = parseInt(code.slice(7, 12), 10); return /^24/.test(code) ? Math.round(raw / 6.55957) : raw; }
 function labelKg(p, code, perKg) {
   if (!/^2\d{12}$/.test(code || "")) return null;
-  const cents = labelCents(code), pk = coopefPk(p) || ragtPk(p) || solignacPk(p) || pfPk(p) || perKg || p.price || PRICE_KG[p.id] || 0;
+  /* un prix posé sur le code lui-même (ex. 2601429 à 47,50) est celui imprimé sur ces étiquettes : il passe avant les tarifs par client */
+  const codePk = (codesOf(p).find(c => c.ean === code.slice(0, 7)) || {}).price || 0;
+  const cents = labelCents(code), pk = codePk || coopefPk(p) || ragtPk(p) || solignacPk(p) || pfPk(p) || perKg || p.price || PRICE_KG[p.id] || 0;
   if (!(cents > 0) || !(pk > 0)) return null;
   return Math.round(cents * 1000 / pk) / 1000;
 }
