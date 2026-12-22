@@ -864,6 +864,7 @@ function importOrders(res, file) {
 function orderStatus(o) {
   if (o.changed) return ["bad", o.absent ? "Retirée après préparation" : "Modifiée après préparation"];
   if (o.absent) return ["off", "N'est plus sur la feuille"];
+  if (!o.done && !o.absent && S.orders.some(c => c.done && c.absent && c.day === o.day && c.lieu === o.lieu) && twinsOf(o).length) return ["bad", "Déjà préparée sous un autre nom ? Touche pour voir"];
   if (o.done) return ["ok", "Prête ✓"];
   const L = orderLines(o.id); if (!L.length) return ["todo", "À préparer"];
   const P = orderProgress(o, L); return ["todo", "En cours · " + (P.nAll ? P.nDone + "/" + P.nAll + " lignes" : L.length + " scanné" + (L.length > 1 ? "s" : "")) + (P.extra.length ? " · ⚠ " + P.extra.length + " hors commande" : "")];
@@ -955,6 +956,15 @@ function renderOrder() {
     if (o.changed) { const ok = el("button", "btn", "C'est vu, j'ai corrigé"); ok.onclick = () => setOrder(o.id, { changed: false, prev: null }); d.append(ok); }
     df.append(d);
   }
+  /* même jour, même lieu, mêmes produits mais nom changé sur la feuille : c'est l'utilisateur qui dit si c'est la même (demande 22/12) */
+  twinsOf(o).forEach(([old, nw]) => {
+    const d = el("div", "diff"), other = old === o ? nw : old;
+    d.append(el("b", null, old === o ? "C'est peut-être la même commande que « " + nw.nom + " » (nouvelle sur la feuille, mêmes produits)." : "C'est peut-être la commande « " + old.nom + " », déjà préparée (même jour, même lieu, mêmes produits)."));
+    const r = el("div", "row"), yes = el("button", "btn primary", "C'est la même"), no = el("button", "btn", "Pas la même");
+    yes.onclick = () => mergeTwin(old, nw);
+    no.onclick = () => { setOrder(old.id, { notSame: [...(old.notSame || []), nw.id] }); renderOrder(); renderCommandes(); };
+    r.append(yes, no); d.append(r); df.append(d);
+  });
   $("#oPrep").replaceChildren(progressList(o, null, true));
   const tel = $("#oTel"); tel.replaceChildren();
   if (o.tel) { tel.append("Tél. "); o.tel.split("/").forEach((t, i) => { if (i) tel.append(" / "); const a = el("a", null, t.trim()); a.href = "tel:" + t.replace(/\D/g, ""); tel.append(a); }); }
@@ -968,6 +978,23 @@ function renderOrder() {
   sel.replaceChildren(...opts.map(n => { const op = el("option", null, n + (n === def ? " (d'après la feuille)" : "")); op.value = n; return op; }));
   { const op = el("option", null, "+ Nouveau client…"); op.value = "__new__"; sel.append(op); }
   sel.value = clientFor(o); $("#oNewBox").hidden = true;
+}
+const itemsKey = o => orderItems(o).filter(it => it.need || it.kgNeed).map(it => norm(it.text).replace(/[^a-z0-9]/g, "")).sort().join("|");
+function twinsOf(o) {
+  let k = null; const key = () => k === null ? (k = itemsKey(o)) : k;
+  const gone = x => x.done && x.absent, fresh = x => !x.done && !x.absent;
+  const ok = (old, nw) => old.id !== nw.id && old.day === nw.day && old.lieu === nw.lieu && !(old.notSame || []).includes(nw.id) && !!key() && itemsKey(old === o ? nw : old) === key();
+  if (gone(o)) return S.orders.filter(c => fresh(c) && ok(o, c)).map(c => [o, c]);
+  if (fresh(o)) return S.orders.filter(c => gone(c) && ok(c, o)).map(c => [c, o]);
+  return [];
+}
+/* « C'est la même » : les scans et bons de l'ancienne passent sur la nouvelle, qui devient prête ; l'ancienne est supprimée */
+function mergeTwin(old, nw) {
+  orderLines(old.id).forEach(l => updateLine(l, { cmd: nw.id, cmdNom: nw.nom }));
+  rowsOf("bons", [["cmd", "==", old.id]]).forEach(r => S.db.collection("bons").doc(r.id).set({ ...r.data, cmd: nw.id, cmdNom: nw.nom }));
+  setOrder(nw.id, { done: true, doneAt: old.doneAt || new Date().toISOString() });
+  S.db.collection("commandes").doc(old.id).delete();
+  S.cOpen = nw.id; renderOrder(); renderCommandes(); toast("« " + nw.nom + " » est prête avec les scans de « " + old.nom + " »", 4000);
 }
 $("#oNewOk").onclick = () => {
   const o = orderById(S.cOpen); if (!o) return;
