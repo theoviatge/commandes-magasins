@@ -1273,13 +1273,25 @@ function labelKg(p, code, perKg) {
 /* the lot in use for this product (shared by all clients) */
 function curLot(p) { const act = activeLots(p.id), last = S.lastLots["*|" + p.id]; return act.includes(last) ? last : (act[0] || ""); }
 /* fast entry: when the lot is known (and the weight, for products sold by the kilo), save straight away, no validation */
+/* produit à la pièce avec un prix à la pièce sur son code (ex. carcasses 0,60 €) : nombre de pièces = prix de l'étiquette ÷ prix d'une pièce.
+   null = pas concerné ; NaN = le prix ne tombe pas sur un nombre entier de pièces */
+function pieceQty(p, code, perKg) {
+  if (p.unit === "kg" || !(perKg > 0) || !/^2\d{12}$/.test(code || "")) return null;
+  const q = labelCents(code) / perKg, n = Math.round(q);
+  return n > 0 && Math.abs(q - n) < 0.01 ? n : NaN;
+}
 function quickAdd(p, code, perKg) {
   if (!S.client) { toast("Choisis d'abord le client", 3000); return; }
-  const lot = curLot(p), kg = labelKg(p, code, perKg);
-  if (!lot || (p.unit === "kg" && !kg)) { openEntry(p, code, perKg); return; }
-  const id = saveLine(p, code, 1, kg, lot); if (!id) return;
-  afterScan(id, p, "lot " + lot + (kg ? " · " + kgTxt(kg) + (coopefPk(p) ? " (tarif COOPEF)" : "") : " · 1"),
-    [() => removeLine({ id, waiting: true }), [["Modifier", () => { removeLine({ id, waiting: true }); openEntry(p, code, perKg, { qty: 1, kg, lot }); }]]]);
+  const lot = curLot(p), pq = pieceQty(p, code, perKg), kg = pq === null ? labelKg(p, code, perKg) : null;
+  if (Number.isNaN(pq)) {
+    toast("Le prix de l'étiquette (" + fr(labelCents(code) / 100, 2) + " €) ne tombe pas juste à " + fr(perKg / 100, 2) + " € la pièce : tape le nombre de pièces.", 7000);
+    openEntry(p, code, perKg, { qty: 1, kg: null, lot }); return;
+  }
+  const qty = pq || 1;
+  if (!lot || (p.unit === "kg" && !kg)) { openEntry(p, code, perKg, pq ? { qty, kg, lot } : undefined); return; }
+  const id = saveLine(p, code, qty, kg, lot); if (!id) return;
+  afterScan(id, p, "lot " + lot + (kg ? " · " + kgTxt(kg) + (coopefPk(p) ? " (tarif COOPEF)" : "") : " · " + qty + (pq ? " pièces" : "")),
+    [() => removeLine({ id, waiting: true }), [["Modifier", () => { removeLine({ id, waiting: true }); openEntry(p, code, perKg, { qty, kg, lot }); }]]]);
 }
 function openEntry(p, code, perKg, pre) {
   if (!S.client) { toast("Choisis d'abord le client", 3000); return; }
@@ -1752,7 +1764,7 @@ function linePrice(l, coop) {
       if (kg && ck) kg = Math.round(e / ck * 1000) / 1000;
       /* €/kg du tarif plutôt que prix ÷ poids, qui tombe à quelques centimes près (poids arrondi au gramme sur l'étiquette) */
       const tk = ck || (PRICE_KG[l.pid] || 0) / 100;
-      return { kg, unit: kg ? fr(tk && Math.abs(e / kg - tk) < 0.5 ? tk : e / kg, 2) + " €/kg" : fr(e, 2) + " €/pièce", amount: r2(e) };
+      return { kg, unit: kg ? fr(tk && Math.abs(e / kg - tk) < 0.5 ? tk : e / kg, 2) + " €/kg" : fr(e / qty, 2) + " €/pièce", amount: r2(e) };
     }
   }
   if (kg && ck) return { kg, unit: fr(ck, 2) + " €/kg", amount: r2(kg * ck) };
@@ -1863,7 +1875,7 @@ function renderCodes() {
     const r = el("div", "coderow"), a = el("input"), pr = el("input"), x = el("button", null, "Retirer"); r.style.gridTemplateColumns = "minmax(0, 1fr) 92px auto";
     a.inputMode = "numeric"; a.maxLength = 20; a.placeholder = "Code"; a.value = c.ean; a.setAttribute("aria-label", "Code-barres " + (i + 1));
     a.oninput = () => c.ean = a.value.replace(/\D/g, ""); x.type = "button";
-    pr.inputMode = "decimal"; pr.placeholder = "€/kg"; pr.value = c.price ? fr(c.price / 100, 2) : ""; pr.setAttribute("aria-label", "Prix au kilo de l'étiquette, sert à lire le poids");
+    pr.inputMode = "decimal"; pr.placeholder = $("#pUnit").value === "kg" ? "€/kg" : "€/pièce"; pr.value = c.price ? fr(c.price / 100, 2) : ""; pr.setAttribute("aria-label", "Prix au kilo de l'étiquette, sert à lire le poids");
     pr.oninput = () => { const v = num(pr.value); c.price = v > 0 ? Math.round(v * 100) : 0; };
     x.onclick = () => { S.fCodes.splice(i, 1); renderCodes(); };
     r.append(a, pr, x); box.append(r);
@@ -1903,7 +1915,7 @@ $("#pSave").onclick = async () => {
   const name = $("#pName").value.trim(); if (!name) { $("#pName").focus(); return; }
   const id = S.editing || slug(($("#pCat").value.trim() || "x").slice(0, 4) + " " + name);
   const old = S.products.find(x => x.id === id);
-  const data = { name, unit: $("#pUnit").value === "kg" ? "kg" : "u", cat: $("#pCat").value.trim(), codes: cleanCodes(), color: old ? (old.color || 0) : (categories().indexOf($("#pCat").value.trim()) + 6) % NCOLORS, updatedAt: new Date().toISOString() };
+  const data = { name, unit: $("#pUnit").value === "kg" ? "kg" : "u", cat: $("#pCat").value.trim(), codes: cleanCodes(), color: old ? (old.color || 0) : (categories().indexOf($("#pCat").value.trim()) + 6) % NCOLORS, ...(old && old.price ? { price: old.price } : {}), updatedAt: new Date().toISOString() };
   if (!S.db || S.readOnly) { toast("Impossible d'enregistrer ici", 3000); return; }
   const was = !!S.editing; fillForm(null);
   try { await tracked(S.db.collection("products").doc(id).set(data)); toast(was ? "Produit modifié" : "Produit ajouté"); } catch (e) { dbError(e, "produit non enregistré"); }
