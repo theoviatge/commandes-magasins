@@ -1262,11 +1262,18 @@ function isSolignac() {
   return /solignac/.test(norm((S.client || "") + " " + (o ? o.lieu + " " + clientFor(o) : "")));
 }
 function solignacPk(p) { return !isCoopef() && isSolignac() ? PRICE_KG_SOLIGNAC[p.id] || 0 : 0; }
+/* Al Pais : leurs étiquettes de chapon portent le même code que celles d'À Travers Champs (2600916) mais à 14,35 €/kg (étiquettes du 22/12) */
+const PRICE_KG_ALPAIS = {"noel-chapon-eviscere-avec-abats":1435};
+function isAlPais() {
+  const o = S.cmd ? orderById(S.cmd) : null;
+  return /al pais/.test(norm((S.client || "") + " " + (o ? o.lieu + " " + clientFor(o) : "")));
+}
+function alpaisPk(p) { return !isCoopef() && isAlPais() ? PRICE_KG_ALPAIS[p.id] || 0 : 0; }
 /* montant de l'étiquette de balance en centimes d'euro ; étiquettes en 24xxxxx (ex. chapon RAGT 2405585) : la balance code le prix en FRANCS */
 function labelCents(code) { const raw = parseInt(code.slice(7, 12), 10); return /^24/.test(code) ? Math.round(raw / 6.55957) : raw; }
 function labelKg(p, code, perKg) {
   if (!/^2\d{12}$/.test(code || "")) return null;
-  const cents = labelCents(code), pk = coopefPk(p) || ragtPk(p) || solignacPk(p) || pfPk(p) || perKg || p.price || PRICE_KG[p.id] || 0;
+  const cents = labelCents(code), pk = coopefPk(p) || ragtPk(p) || solignacPk(p) || alpaisPk(p) || pfPk(p) || perKg || p.price || PRICE_KG[p.id] || 0;
   if (!(cents > 0) || !(pk > 0)) return null;
   return Math.round(cents * 1000 / pk) / 1000;
 }
@@ -1761,7 +1768,6 @@ function linePrice(l, coop) {
   if (/^2\d{12}$/.test(l.code || "")) {
     const e = labelCents(l.code) / 100;
     if (e > 0) {
-      if (kg && ck) kg = Math.round(e / ck * 1000) / 1000;
       /* €/kg du tarif plutôt que prix ÷ poids, qui tombe à quelques centimes près (poids arrondi au gramme sur l'étiquette) */
       const tk = ck || (PRICE_KG[l.pid] || 0) / 100;
       return { kg, unit: kg ? fr(tk && Math.abs(e / kg - tk) < 0.5 ? tk : e / kg, 2) + " €/kg" : fr(e / qty, 2) + " €/pièce", amount: r2(e) };
