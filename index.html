@@ -358,18 +358,19 @@ table.rec tr.pn td { font-weight: 700; padding-top: 12px; border-bottom: 0; font
     </section>
 
     <section class="view" id="v-stocks" hidden>
-      <div class="modehead"><h2>Stocks</h2><span class="label" id="kSub"></span></div>
+      <div class="modehead"><h2>Récap magasin</h2><span class="label" id="kSub"></span></div>
       <div class="field"><span class="label">Magasin</span><div class="stores" id="kStores"></div></div>
       <p class="hint" id="kNone">Choisis d'abord le magasin.</p>
       <div class="view" id="kZone" hidden>
-        <div class="seg ctab" id="kMode" role="toolbar" aria-label="Que fait un scan"><button data-m="in">Entrée</button><button data-m="sold">Vendu</button><button data-m="trash">Jeté</button></div>
-        <button class="btn primary camgo" id="kCam" type="button"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg><span id="kCamLbl"></span></button>
+        <button class="btn primary camgo" id="kCam" type="button"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg><span>Scanner un produit</span></button>
         <button class="btn" id="kPick" type="button">Choisir le produit sans code-barres</button>
-        <p class="hint" id="kHelp"></p>
-        <div class="card" id="kUrgent" hidden></div>
-        <input type="search" class="search" id="kq" placeholder="Chercher dans le stock" aria-label="Chercher dans le stock" autocomplete="off">
+        <p class="hint">Scanne le produit, puis touche sa DLC : il s'ajoute au récap.</p>
+        <input type="search" class="search" id="kq" placeholder="Chercher dans le récap" aria-label="Chercher dans le récap" autocomplete="off">
         <div class="list" id="kList"></div>
-        <p class="hint" id="kOut"></p>
+        <div class="view" id="kEnd">
+          <div class="row"><button class="btn primary" id="kXlsx">Exporter le récap (Excel)</button><button class="btn" id="kCopy">Copier le récap</button></div>
+          <button class="btn danger" id="kClear">Vider pour refaire le récap</button>
+        </div>
       </div>
     </section>
 
@@ -422,7 +423,7 @@ table.rec tr.pn td { font-weight: 700; padding-top: 12px; border-bottom: 0; font
     <button data-view="vente" aria-current="page"><svg viewBox="0 0 24 24"><path d="M3 7h11v9H3zM14 10h4l3 3v3h-7"/><circle cx="7" cy="18" r="2"/><circle cx="17" cy="18" r="2"/></svg>Vente</button>
     <button data-view="retour"><svg viewBox="0 0 24 24"><path d="M9 14L4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/></svg>Retour</button>
     <button data-view="commandes"><svg viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6z"/><path d="M9 11h7M9 15h7M9 7h4"/></svg>Commandes</button>
-    <button data-view="stocks"><svg viewBox="0 0 24 24"><path d="M4 5h16v15H4zM4 10h16M8 3v4M16 3v4"/><path d="M9 15l2 2 4-4"/></svg>Stocks</button>
+    <button data-view="stocks"><svg viewBox="0 0 24 24"><path d="M4 5h16v15H4zM4 10h16M8 3v4M16 3v4"/><path d="M9 15l2 2 4-4"/></svg>Récap</button>
     <button data-view="produits"><svg viewBox="0 0 24 24"><path d="M3 7l9-4 9 4-9 4z"/><path d="M3 7v10l9 4 9-4V7M12 11v10"/></svg>Produits</button>
     <button data-view="bilan"><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>Bilan</button>
   </nav>
@@ -479,7 +480,7 @@ table.rec tr.pn td { font-weight: 700; padding-top: 12px; border-bottom: 0; font
 <div class="sheet" id="sDlc" hidden>
   <div class="panel">
     <div class="sheet-head"><h2 id="dTitle">Produit</h2><button class="x" data-close aria-label="Fermer">×</button></div>
-    <div><span class="tag" id="dTag">Entrée</span> <span class="hint" id="dInfo"></span></div>
+    <div><span class="tag" id="dTag">Récap</span> <span class="hint" id="dInfo"></span></div>
     <div class="field" id="dQtyBox"><label class="label" for="dQty">Quantité</label><div class="stepper"><button type="button" id="dLess" aria-label="Un de moins">−</button><input id="dQty" class="big" style="text-align:center" inputmode="numeric" autocomplete="off"><button type="button" id="dMore" aria-label="Un de plus">+</button></div></div>
     <div class="field" id="dKnownBox"><span class="label" id="dKnownLbl"></span><div class="dlcpick" id="dKnown"></div></div>
     <div class="field" id="dQuickBox"><span class="label">Raccourcis</span><div class="dlcpick" id="dQuick" style="grid-template-columns:repeat(3,1fr)"></div></div>
@@ -554,7 +555,7 @@ const S = {
   view: "vente", client: ls.get("cmd.client", ""), day: today(), cat: "Tout", q: "",
   lastLots: ls.get("cmd.lots", {}), lots: ls.get("cmd.activeLots", {}), outbox: ls.get("cmd.outbox", []), offline: false, flushing: false, pending: 0,
   entry: null, kpField: "eQty", openGrp: null, editing: null, pColor: 0, pq: "",
-  stocks: [], kStore: ls.get("cmd.kStore", ""), kMode: "in", kq: "", kOpen: "", dlc: null,
+  stocks: [], kStore: ls.get("cmd.kStore", ""), kq: "", kOpen: "", dlc: null,
   cmd: null, affect: {}, cDay: "", cq: "", cCli: "", cTab: "todo", orders: [], cOpen: null,
   bPeriod: "semaine", bRef: today(), bClient: "", bLines: [], bLoading: false, bSeq: 0
 };
@@ -1510,7 +1511,7 @@ function handleScan(code) {
   if (!f) { openScanPick(code, key); return; }
   scanned(f.p, code, f.price);
 }
-/* un produit reconnu : ajouté au bon, ou au stock du magasin si on est dans l'onglet Stocks */
+/* un produit reconnu : ajouté au bon, ou au récap du magasin si on est dans l'onglet Récap */
 function scanned(p, code, perKg) { if (S.view === "stocks") stockScan(p, code, perKg); else quickAdd(p, code, perKg); }
 /* ---------- camera scan: same codes as the Bluetooth scanner, read on the phone itself (works offline) ---------- */
 const CAM = { stream: null, timer: 0, busy: false, detector: null, zx: null, canvas: document.createElement("canvas"), onCode: null, last: "" };
@@ -1617,11 +1618,10 @@ async function linkEan(p, key) {
   try { await tracked(S.db.collection("products").doc(p.id).update({ codes: p.codes })); toast("Code " + key + " relié à " + p.name); } catch {}
 }
 
-/* ---------- stocks par magasin et par DLC ----------
-   db "stocks" : un compteur par magasin + produit + DLC + téléphone, avec q (pièces), kg, u (pièces sans poids connu), sold, trash.
-   Chaque téléphone n'écrit que ses compteurs (q peut y être négatif) et le stock est leur somme : deux téléphones qui scannent en même temps ne s'écrasent pas. */
+/* ---------- onglet Récap : ce qu'il y a dans chaque magasin, par produit et par DLC ----------
+   db "stocks" : un compteur par magasin + produit + DLC + téléphone, avec q (pièces), kg, u (pièces sans poids connu).
+   Chaque téléphone n'écrit que ses compteurs (q peut y être négatif) et le récap est leur somme : deux téléphones qui scannent en même temps ne s'écrasent pas. */
 const STORES = [["pechbonnieu", "Pechbonnieu"], ["rabastens", "Rabastens"], ["salvagnac", "Salvagnac"], ["puygouzon", "Puygouzon"]];
-const KMODE = { in: "Entrée", sold: "Vendu", trash: "Jeté" };
 const storeName = id => (STORES.find(s => s[0] === id) || ["", ""])[1];
 const kg3 = x => Math.round(x * 1000) / 1000;
 const addDays = n => { const d = pDay(today()); d.setDate(d.getDate() + n); return dayOf(d); };
@@ -1649,65 +1649,59 @@ function stockLines(store, pid) {
 }
 const stockQ = L => qTxt(L.q) + (Math.abs(L.q) > 1 ? " pièces" : " pièce");
 const stockKg = L => L.kg > 0 ? kgTxt(L.kg) + (L.u > 0 ? " + " + qTxt(L.u) + " sans poids" : "") : "";
-/* ajoute un mouvement {q, kg, u, sold, trash} au compteur de ce téléphone */
+/* ajoute un mouvement {q, kg, u} au compteur de ce téléphone */
 function stockMove(L, mv) {
   if (!S.db || S.readOnly) { toast("Non enregistré : cet appareil ne peut pas écrire.", 4000); return false; }
   const id = [L.store, L.pid, L.dlc, ST.device].join("_"), r = ST.recs[K("stocks", id)], old = (r && r.data) || {};
   const d = { store: L.store, pid: L.pid, name: L.name, dlc: L.dlc, by: ST.device, at: new Date().toISOString() };
-  ["q", "kg", "u", "sold", "trash"].forEach(k => d[k] = kg3((old[k] || 0) + (mv[k] || 0)));
+  ["q", "kg", "u"].forEach(k => d[k] = kg3((old[k] || 0) + (mv[k] || 0)));
   S.db.collection("stocks").doc(id).set(d); return true;
 }
 const opposite = mv => Object.fromEntries(Object.entries(mv).map(([k, v]) => [k, -v]));
-/* sortie de n pièces : poids de l'étiquette s'il est connu, sinon poids moyen de la ligne */
-function outMove(L, n, kg) {
+/* correction de n pièces en moins : on enlève le poids moyen de la ligne */
+function outMove(L, n) {
   const u = Math.max(0, L.u), weighed = Math.max(0, L.q - u);
   if (n >= L.q) return { q: -n, kg: -L.kg, u: -L.u };
   const w = Math.min(n, weighed);
-  return { q: -n, kg: w ? -kg3(Math.min(L.kg, kg || L.kg / weighed * w)) : 0, u: -(n - w) };
+  return { q: -n, kg: w ? -kg3(L.kg / weighed * w) : 0, u: -(n - w) };
 }
 function kDone(msg, undo) {
   if (navigator.vibrate) try { navigator.vibrate(30); } catch {}
   toast(msg, 7000, undo, S.kCam ? [["Scanner le suivant", kScan]] : []);
 }
-function takeOut(L, why, n, kg) {
-  const mv = { ...outMove(L, n, kg), [why]: n };
-  if (!stockMove(L, mv)) return;
-  kDone(KMODE[why] + " · " + L.name + " · DLC " + dlcTxt(L.dlc) + " · reste " + qTxt(L.q - n), () => stockMove(L, opposite(mv)));
+/* enlève des lignes du récap : les compteurs de tous les téléphones sont effacés, donc vider deux fois ne donne pas de quantité négative */
+function stockDrop(store, key, msg) {
+  if (!S.db || S.readOnly) { toast("Non enregistré : cet appareil ne peut pas écrire.", 4000); return; }
+  const col = S.db.collection("stocks"), recs = rowsOf("stocks", [["store", "==", store]]).filter(r => !key || r.data.pid + "|" + r.data.dlc === key).map(r => [r.id, r.data]);
+  recs.forEach(([id]) => col.doc(id).delete()); S.kOpen = "";
+  toast(msg, 9000, () => recs.forEach(([id, d]) => col.doc(id).set(d)));
 }
 function stockScan(p, code, perKg) {
   const store = S.kStore, pq = pieceQty(p, code, perKg), n = pq > 0 ? pq : 1;
   /* les étiquettes de ces magasins sont au tarif La Pause fermière */
   const kg = pq === null ? labelKg(p, code, perKg, PRICE_KG_PF[p.id] || 0) || 0 : 0;
   const lines = stockLines(store, p.id).filter(L => L.q > 0);
-  if (S.kMode !== "in") {
-    if (!lines.length) {
-      beep(true);
-      bigAlert("bad", "Pas dans le stock", p.name + " n'est pas dans le stock de " + storeName(store) + ".", [["OK", "primary"]]); return;
-    }
-    if (lines.length === 1 && lines[0].q >= n) { takeOut(lines[0], S.kMode, n, kg); return; }
-  }
-  S.dlc = { p, store, kg, mode: S.kMode, lines };
+  S.dlc = { p, store, kg, lines };
   openDlc(n);
 }
-/* fiche DLC : entrée (choisir la DLC), sortie (de quelle DLC), ou correction d'une ligne */
+/* fiche DLC : choisir la DLC du produit scanné, ou corriger une ligne (E.line) */
 function openDlc(n) {
-  const E = S.dlc, inn = E.mode === "in", fix = E.mode === "fix";
-  $("#dTitle").textContent = E.p.name; $("#dTag").textContent = fix ? "Correction" : KMODE[E.mode];
-  $("#dInfo").textContent = storeName(E.store) + (E.kg ? " · " + kgTxt(E.kg) + (inn ? " lus sur l'étiquette" : "") : "");
+  const E = S.dlc, fix = !!E.line;
+  $("#dTitle").textContent = E.p.name; $("#dTag").textContent = fix ? "Correction" : "Récap";
+  $("#dInfo").textContent = storeName(E.store) + (E.kg ? " · " + kgTxt(E.kg) + " lus sur l'étiquette" : "");
   $("#dQty").value = String(n);
   const btn = (box, d, sub, fn) => { const b = el("button", null, dlcTxt(d)); b.type = "button"; b.append(el("small", null, sub)); b.onclick = fn; box.append(b); };
   const kb = $("#dKnown"), qb = $("#dQuick"); kb.replaceChildren(); qb.replaceChildren();
-  $("#dKnownLbl").textContent = inn ? "DLC déjà utilisées" : "Quelle DLC est sur l'étiquette ?";
+  $("#dKnownLbl").textContent = "DLC déjà utilisées";
   if (!fix) {
-    const known = E.lines.map(L => [L.dlc, qTxt(L.q) + " en stock · " + dlcIn(L.dlc), L]);
+    const known = E.lines.map(L => [L.dlc, qTxt(L.q) + " déjà noté" + (L.q > 1 ? "s" : "")]);
     /* la dernière DLC notée dans ce magasin sert souvent pour toute une livraison */
     const last = ls.get("cmd.kLast", {});
-    if (inn && last.day === today() && last.store === E.store && !known.some(k => k[0] === last.dlc)) known.push([last.dlc, "dernière DLC notée"]);
-    known.forEach(([d, sub, L]) => btn(kb, d, sub, () => inn ? saveIn(d) : saveOut(L)));
-    if (inn) [3, 5, 7, 10, 14, 21].forEach(x => btn(qb, addDays(x), "+ " + x + " jours", () => saveIn(addDays(x))));
+    if (last.day === today() && last.store === E.store && !known.some(k => k[0] === last.dlc)) known.push([last.dlc, "dernière DLC notée"]);
+    known.forEach(([d, sub]) => btn(kb, d, sub, () => saveIn(d)));
+    [3, 5, 7, 10, 14, 21].forEach(x => btn(qb, addDays(x), "+ " + x + " jours", () => saveIn(addDays(x))));
   }
-  $("#dKnownBox").hidden = !kb.children.length; $("#dQuickBox").hidden = !inn;
-  $("#dDateBox").hidden = $("#dOk").hidden = !(inn || fix);
+  $("#dKnownBox").hidden = !kb.children.length; $("#dQuickBox").hidden = fix;
   $("#dDateLbl").textContent = fix ? "DLC" : "Autre DLC"; $("#dDate").value = fix ? E.line.dlc : "";
   $("#toast").hidden = true; renderDlc(); openSheet("sDlc");
 }
@@ -1715,8 +1709,8 @@ const dQty = () => { const v = $("#dQty").value.trim(); return /^\d{1,4}$/.test(
 function renderDlc() {
   const E = S.dlc; if (!E) return;
   const d = $("#dDate").value, ok = /^20\d\d-\d\d-\d\d$/.test(d), b = $("#dOk"), q = dQty();
-  b.disabled = !ok || !(q >= (E.mode === "fix" ? 0 : 1));
-  b.textContent = !ok ? "Choisis la DLC" : E.mode === "fix" ? "Enregistrer la correction" : daysTo(d) < 0 ? "DLC dépassée : enregistrer quand même" : "Enregistrer · DLC " + dlcTxt(d);
+  b.disabled = !ok || !(q >= (E.line ? 0 : 1));
+  b.textContent = !ok ? "Choisis la DLC" : E.line ? "Enregistrer la correction" : daysTo(d) < 0 ? "DLC dépassée : enregistrer quand même" : "Enregistrer · DLC " + dlcTxt(d);
 }
 function saveIn(dlc) {
   const E = S.dlc, q = dQty(); if (!E) return;
@@ -1725,20 +1719,14 @@ function saveIn(dlc) {
   const L = { store: E.store, pid: E.p.id, name: E.p.name, dlc }, mv = { q, kg: E.kg || 0, u: E.kg ? q - 1 : q };
   if (!stockMove(L, mv)) return;
   ls.set("cmd.kLast", { day: today(), store: E.store, dlc }); S.dlc = null; closeSheets();
-  kDone("Entré · " + L.name + " · DLC " + dlcTxt(dlc) + " · " + (q > 1 ? q + " pièces" : E.kg ? kgTxt(E.kg) : "1 pièce"), () => stockMove(L, opposite(mv)));
-}
-function saveOut(L) {
-  const E = S.dlc, q = dQty(); if (!E) return;
-  if (!(q >= 1)) { toast("Note la quantité"); return; }
-  if (q > L.q) { toast("Il n'y en a que " + qTxt(L.q) + " avec cette DLC", 3500); return; }
-  S.dlc = null; closeSheets(); takeOut(L, E.mode, q, q === 1 ? E.kg : 0);
+  kDone("Noté · " + L.name + " · DLC " + dlcTxt(dlc) + " · " + (q > 1 ? q + " pièces" : E.kg ? kgTxt(E.kg) : "1 pièce"), () => stockMove(L, opposite(mv)));
 }
 $("#dOk").onclick = () => {
   const E = S.dlc, dlc = $("#dDate").value, q = dQty(); if (!E) return;
-  if (E.mode === "in") { saveIn(dlc); return; }
+  if (!E.line) { saveIn(dlc); return; }
   /* correction : on repart de la ligne telle qu'elle est maintenant, un autre téléphone a pu la changer */
   const L = stockLines(E.store, E.p.id).find(x => x.dlc === E.line.dlc) || { ...E.line, q: 0, kg: 0, u: 0 };
-  const less = q < L.q ? outMove(L, L.q - q, 0) : { q: q - L.q, kg: 0, u: q - L.q };
+  const less = q < L.q ? outMove(L, L.q - q) : { q: q - L.q, kg: 0, u: q - L.q };
   const moves = [[L, less]];
   if (dlc !== L.dlc && q > 0) {
     const rest = { q, kg: kg3(L.kg + less.kg), u: L.u + less.u };
@@ -1748,29 +1736,44 @@ $("#dOk").onclick = () => {
   S.dlc = null; S.kOpen = ""; closeSheets();
   toast("Corrigé · " + L.name + " · " + qTxt(q) + (q > 0 ? " · DLC " + dlcTxt(dlc) : ""), 7000, () => moves.forEach(([l, mv]) => stockMove(l, opposite(mv))));
 };
-["dLess", "dMore"].forEach((id, i) => $("#" + id).onclick = () => { $("#dQty").value = Math.max(S.dlc && S.dlc.mode === "fix" ? 0 : 1, (dQty() || 0) + (i ? 1 : -1)); renderDlc(); });
+["dLess", "dMore"].forEach((id, i) => $("#" + id).onclick = () => { $("#dQty").value = Math.max(S.dlc && S.dlc.line ? 0 : 1, (dQty() || 0) + (i ? 1 : -1)); renderDlc(); });
 $("#dQty").addEventListener("input", renderDlc);
 ["input", "change"].forEach(ev => $("#dDate").addEventListener(ev, renderDlc));
 function kScan() { S.kCam = true; camStart(code => handleScan(code)); }
 $("#kCam").onclick = kScan;
 $("#kPick").onclick = () => { S.kCam = false; openScanPick("", ""); };
 $("#kq").addEventListener("input", e => { S.kq = e.target.value; renderStocks(); });
-$$("#kMode button").forEach(b => b.onclick = () => { S.kMode = b.dataset.m; renderStocks(); });
-/* une ligne DLC ; un toucher ouvre Vendu / Jeté / Corriger */
-function dlcRow(L, where, title) {
-  const key = where + L.key, r = el("div", "dlc" + dlcCls(L.dlc)), h = el("button", "dhead"), a = el("span"), q = el("span", "dq", stockQ(L)), kg = stockKg(L);
-  if (title) a.append(el("b", null, L.name), el("small", null, "DLC " + dlcTxt(L.dlc) + " · " + dlcIn(L.dlc)));
-  else a.append(el("b", null, "DLC " + dlcTxt(L.dlc)), el("small", null, dlcIn(L.dlc)));
+$("#kClear").onclick = e => armed(e.currentTarget, "Toucher encore pour tout vider", () => stockDrop(S.kStore, "", "Récap de " + storeName(S.kStore) + " vidé"));
+const byName = store => stockLines(store).sort((a, b) => a.name.localeCompare(b.name, "fr") || a.dlc.localeCompare(b.dlc));
+$("#kXlsx").onclick = async () => {
+  const n = storeName(S.kStore), all = byName(S.kStore), d = today().split("-").reverse();
+  const rows = [["Récap · " + n + " · " + d.join("/")], [], ["Produit", "DLC", "Quantité", "Poids (kg)", "Remarque"]];
+  all.forEach(L => rows.push([L.name, L.dlc.split("-").reverse().join("/"), L.q, L.kg || null, [daysTo(L.dlc) < 0 ? "DLC dépassée" : "", L.kg > 0 && L.u > 0 ? qTxt(L.u) + " sans poids" : ""].filter(Boolean).join(" · ")]));
+  rows.push([], ["TOTAL", "", all.reduce((t, L) => t + L.q, 0), kg3(all.reduce((t, L) => t + L.kg, 0)) || null]);
+  try { await S.downloads.save({ filename: "Recap " + n + " " + d.join("-") + ".xlsx", data: xlsxBlob([{ name: n, rows, bold: [0, 2, rows.length - 1], cols: [38, 13, 11, 13, 24] }]) }); }
+  catch (e) { if (e && e.code !== "declined") toast("Téléchargement impossible ici"); }
+};
+$("#kCopy").onclick = () => {
+  const out = ["Récap · " + storeName(S.kStore) + " · " + today().split("-").reverse().join("/")]; let last = "";
+  byName(S.kStore).forEach(L => { if (L.pid !== last) { out.push("", L.name); last = L.pid; } out.push(" - DLC " + L.dlc.split("-").reverse().join("/") + " : " + stockQ(L) + (stockKg(L) ? " (" + stockKg(L) + ")" : "") + (daysTo(L.dlc) < 0 ? " · DÉPASSÉE" : "")); });
+  const txt = out.join("\n");
+  try { navigator.clipboard.writeText(txt).then(() => toast("Récap copié"), () => fallbackCopy(txt)); } catch { fallbackCopy(txt); }
+};
+/* une ligne DLC ; un toucher ouvre Corriger / Retirer */
+function dlcRow(L) {
+  const key = L.key, r = el("div", "dlc" + dlcCls(L.dlc)), h = el("button", "dhead"), a = el("span"), q = el("span", "dq", stockQ(L)), kg = stockKg(L);
+  a.append(el("b", null, "DLC " + dlcTxt(L.dlc)), el("small", null, dlcIn(L.dlc)));
   if (kg) q.append(el("small", null, kg));
   h.append(a, q); h.setAttribute("aria-expanded", String(S.kOpen === key));
   h.onclick = () => { S.kOpen = S.kOpen === key ? "" : key; renderStocks(); };
   r.append(h);
   if (S.kOpen === key) {
     const row = el("div", "row");
-    if (L.q > 0) ["sold", "trash"].forEach(m => { const b = el("button", null, KMODE[m] + " (1)"); b.onclick = () => { S.kCam = false; takeOut(L, m, 1, 0); }; row.append(b); });
     const f = el("button", null, "Corriger");
-    f.onclick = () => { S.dlc = { p: { id: L.pid, name: L.name }, store: L.store, kg: 0, mode: "fix", lines: [], line: L }; openDlc(Math.max(0, L.q)); };
-    row.append(f); r.append(row);
+    f.onclick = () => { S.dlc = { p: { id: L.pid, name: L.name }, store: L.store, kg: 0, lines: [], line: L }; openDlc(Math.max(0, L.q)); };
+    const x = el("button", null, "Retirer"); x.style.color = "var(--danger)";
+    x.onclick = () => stockDrop(L.store, L.key, "Retiré · " + L.name + " · DLC " + dlcTxt(L.dlc));
+    row.append(f, x); r.append(row);
   }
   return r;
 }
@@ -1779,28 +1782,22 @@ function renderStocks() {
   if (!storeName(S.kStore)) S.kStore = "";
   const sb = $("#kStores"); sb.replaceChildren();
   STORES.forEach(([id, n]) => {
-    const late = stockLines(id).filter(L => L.q > 0 && daysTo(L.dlc) <= 2).length, b = el("button", null, n);
-    b.append(el("small", null, late ? late + " à écouler" : "rien d'urgent")); b.setAttribute("aria-pressed", String(S.kStore === id));
+    const q = stockLines(id).reduce((t, L) => t + L.q, 0), b = el("button", null, n);
+    b.append(el("small", null, q ? stockQ({ q }) : "vide")); b.setAttribute("aria-pressed", String(S.kStore === id));
     b.onclick = () => { S.kStore = id; S.kOpen = ""; ls.set("cmd.kStore", id); renderStocks(); }; sb.append(b);
   });
   $("#kNone").hidden = !!S.kStore; $("#kZone").hidden = !S.kStore; $("#kSub").textContent = "";
   if (!S.kStore) return;
-  $$("#kMode button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.m === S.kMode)));
-  $("#kCamLbl").textContent = { in: "Scanner une entrée", sold: "Scanner un produit vendu", trash: "Scanner un produit jeté" }[S.kMode];
-  $("#kHelp").textContent = S.kMode === "in" ? "Scanne le produit, puis touche sa DLC : il est ajouté au stock." : "Scanne le produit : il est retiré du stock. S'il y a plusieurs DLC, l'appli demande laquelle.";
   const all = stockLines(S.kStore), nq = norm(S.kq), pcs = all.reduce((s, L) => s + Math.max(0, L.q), 0);
   $("#kSub").textContent = qTxt(pcs) + (pcs > 1 ? " pièces" : " pièce");
-  const urg = all.filter(L => L.q > 0 && daysTo(L.dlc) <= 2), ub = $("#kUrgent"); ub.hidden = !urg.length; ub.replaceChildren();
-  if (urg.length) { ub.append(el("h3", null, "À écouler en priorité")); urg.forEach(L => ub.append(dlcRow(L, "u|", true))); }
+  $("#kEnd").hidden = !all.length;
   const prods = new Map(); all.filter(L => !nq || norm(L.name).includes(nq)).forEach(L => { if (!prods.has(L.pid)) prods.set(L.pid, []); prods.get(L.pid).push(L); });
   const box = $("#kList"); box.replaceChildren();
-  if (!prods.size) box.append(el("div", "empty", all.length ? "Aucun produit ne correspond." : "Rien en stock à " + storeName(S.kStore) + " pour l'instant."));
+  if (!prods.size) box.append(el("div", "empty", all.length ? "Aucun produit ne correspond." : "Rien de noté à " + storeName(S.kStore) + " pour l'instant."));
   prods.forEach(ls_ => {
     const c = el("div", "card"); c.append(el("h3", null, ls_[0].name + (ls_.length > 1 ? " · " + qTxt(ls_.reduce((s, L) => s + L.q, 0)) + " en tout" : "")));
-    ls_.forEach(L => c.append(dlcRow(L, "p|", false))); box.append(c);
+    ls_.forEach(L => c.append(dlcRow(L))); box.append(c);
   });
-  let sold = 0, trash = 0; S.stocks.forEach(x => { if (x.store === S.kStore && daysTo(x.dlc) >= -30) { sold += x.sold || 0; trash += x.trash || 0; } });
-  $("#kOut").textContent = sold || trash ? "Sorties (DLC de moins de 30 jours) : " + qTxt(sold) + (sold > 1 ? " vendus" : " vendu") + " · " + qTxt(trash) + (trash > 1 ? " jetés" : " jeté") + "." : "";
 }
 
 /* ---------- bilan: week (Monday to Sunday) or month ---------- */
