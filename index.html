@@ -364,7 +364,7 @@ table.rec tr.pn td { font-weight: 700; padding-top: 12px; border-bottom: 0; font
       <div class="view" id="kZone" hidden>
         <button class="btn primary camgo" id="kCam" type="button"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg><span>Scanner un produit</span></button>
         <button class="btn" id="kPick" type="button">Choisir le produit sans code-barres</button>
-        <p class="hint">Scanne le produit, puis touche sa DLC : il s'ajoute au récap.</p>
+        <p class="hint">Scanne le produit, mets la quantité et touche sa DLC. Plusieurs DLC ? Touche-les l'une après l'autre, sans rescanner.</p>
         <input type="search" class="search" id="kq" placeholder="Chercher dans le récap" aria-label="Chercher dans le récap" autocomplete="off">
         <div class="list" id="kList"></div>
         <div class="view" id="kEnd">
@@ -481,6 +481,9 @@ table.rec tr.pn td { font-weight: 700; padding-top: 12px; border-bottom: 0; font
   <div class="panel">
     <div class="sheet-head"><h2 id="dTitle">Produit</h2><button class="x" data-close aria-label="Fermer">×</button></div>
     <div><span class="tag" id="dTag">Récap</span> <span class="hint" id="dInfo"></span></div>
+    <div class="field" id="dDoneBox" hidden><span class="label">Noté pour ce produit</span><div class="list" id="dDone"></div>
+      <div class="row"><button class="btn primary" id="dEnd" type="button">Terminé</button><button class="btn primary" id="dNext" type="button">Scanner le suivant</button></div>
+      <p class="hint">Une autre DLC pour ce produit ? Mets la quantité, puis touche la DLC : pas besoin de rescanner.</p></div>
     <div class="field" id="dQtyBox"><label class="label" for="dQty">Quantité</label><div class="stepper"><button type="button" id="dLess" aria-label="Un de moins">−</button><input id="dQty" class="big" style="text-align:center" inputmode="numeric" autocomplete="off"><button type="button" id="dMore" aria-label="Un de plus">+</button></div></div>
     <div class="field" id="dKnownBox"><span class="label" id="dKnownLbl"></span><div class="dlcpick" id="dKnown"></div></div>
     <div class="field" id="dQuickBox"><span class="label">Raccourcis</span><div class="dlcpick" id="dQuick" style="grid-template-columns:repeat(3,1fr)"></div></div>
@@ -1501,7 +1504,8 @@ function handleScan(code) {
   if (alertOpen()) { toast("Touche d'abord un bouton du message à l'écran", 3000); return; }
   if (S.view === "stocks") {
     if (!S.kStore) { toast("Choisis d'abord le magasin", 3000); return; }
-    if (!$("#sDlc").hidden) { toast("Choisis d'abord la DLC du produit à l'écran", 3000); return; }
+    /* une DLC est déjà notée pour le produit affiché : un nouveau scan passe au produit suivant */
+    if (!$("#sDlc").hidden && !(S.dlc && S.dlc.done.length)) { toast("Choisis d'abord la DLC du produit à l'écran", 3000); return; }
   } else if (!isSaisie()) { toast("Va dans Vente ou Retour pour scanner", 3000); return; }
   if (S.view !== "stocks" && !S.client) { toast("Choisis d'abord le client", 3000); return; }
   if (!$("#sBon").hidden) closeSheets();
@@ -1665,10 +1669,6 @@ function outMove(L, n) {
   const w = Math.min(n, weighed);
   return { q: -n, kg: w ? -kg3(L.kg / weighed * w) : 0, u: -(n - w) };
 }
-function kDone(msg, undo) {
-  if (navigator.vibrate) try { navigator.vibrate(30); } catch {}
-  toast(msg, 7000, undo, S.kCam ? [["Scanner le suivant", kScan]] : []);
-}
 /* enlève des lignes du récap : les compteurs de tous les téléphones sont effacés, donc vider deux fois ne donne pas de quantité négative */
 function stockDrop(store, key, msg) {
   if (!S.db || S.readOnly) { toast("Non enregistré : cet appareil ne peut pas écrire.", 4000); return; }
@@ -1680,11 +1680,10 @@ function stockScan(p, code, perKg) {
   const store = S.kStore, pq = pieceQty(p, code, perKg), n = pq > 0 ? pq : 1;
   /* les étiquettes de ces magasins sont au tarif La Pause fermière */
   const kg = pq === null ? labelKg(p, code, perKg, PRICE_KG_PF[p.id] || 0) || 0 : 0;
-  const lines = stockLines(store, p.id).filter(L => L.q > 0);
-  S.dlc = { p, store, kg, lines };
+  S.dlc = { p, store, kg, done: [] };
   openDlc(n);
 }
-/* fiche DLC : choisir la DLC du produit scanné, ou corriger une ligne (E.line) */
+/* fiche DLC : noter une ou plusieurs DLC du produit scanné (E.done = ce qui vient d'être noté), ou corriger une ligne (E.line) */
 function openDlc(n) {
   const E = S.dlc, fix = !!E.line;
   $("#dTitle").textContent = E.p.name; $("#dTag").textContent = fix ? "Correction" : "Récap";
@@ -1694,7 +1693,7 @@ function openDlc(n) {
   const kb = $("#dKnown"), qb = $("#dQuick"); kb.replaceChildren(); qb.replaceChildren();
   $("#dKnownLbl").textContent = "DLC déjà utilisées";
   if (!fix) {
-    const known = E.lines.map(L => [L.dlc, qTxt(L.q) + " déjà noté" + (L.q > 1 ? "s" : "")]);
+    const known = stockLines(E.store, E.p.id).filter(L => L.q > 0).map(L => [L.dlc, qTxt(L.q) + " déjà noté" + (L.q > 1 ? "s" : "")]);
     /* la dernière DLC notée dans ce magasin sert souvent pour toute une livraison */
     const last = ls.get("cmd.kLast", {});
     if (last.day === today() && last.store === E.store && !known.some(k => k[0] === last.dlc)) known.push([last.dlc, "dernière DLC notée"]);
@@ -1703,6 +1702,13 @@ function openDlc(n) {
   }
   $("#dKnownBox").hidden = !kb.children.length; $("#dQuickBox").hidden = fix;
   $("#dDateLbl").textContent = fix ? "DLC" : "Autre DLC"; $("#dDate").value = fix ? E.line.dlc : "";
+  const db = $("#dDone"); db.replaceChildren(); $("#dDoneBox").hidden = !E.done.length; $("#dNext").hidden = !S.kCam;
+  E.done.forEach((x, i) => {
+    const r = el("div", "pline ed"), b = el("button", "del", "Retirer"); b.type = "button";
+    r.append(el("span", null, "DLC " + dlcTxt(x.L.dlc) + " · " + stockQ(x.mv) + (x.mv.kg ? " · " + stockKg(x.mv) : "")), b);
+    b.onclick = () => { if (!stockMove(x.L, opposite(x.mv))) return; E.done.splice(i, 1); E.kg = E.kg || x.mv.kg; openDlc(1); };
+    db.append(r);
+  });
   $("#toast").hidden = true; renderDlc(); openSheet("sDlc");
 }
 const dQty = () => { const v = $("#dQty").value.trim(); return /^\d{1,4}$/.test(v) ? +v : NaN; };
@@ -1718,8 +1724,10 @@ function saveIn(dlc) {
   /* le poids de l'étiquette est celui d'une pièce : les autres pièces sont comptées sans poids */
   const L = { store: E.store, pid: E.p.id, name: E.p.name, dlc }, mv = { q, kg: E.kg || 0, u: E.kg ? q - 1 : q };
   if (!stockMove(L, mv)) return;
-  ls.set("cmd.kLast", { day: today(), store: E.store, dlc }); S.dlc = null; closeSheets();
-  kDone("Noté · " + L.name + " · DLC " + dlcTxt(dlc) + " · " + (q > 1 ? q + " pièces" : E.kg ? kgTxt(E.kg) : "1 pièce"), () => stockMove(L, opposite(mv)));
+  ls.set("cmd.kLast", { day: today(), store: E.store, dlc });
+  if (navigator.vibrate) try { navigator.vibrate(30); } catch {}
+  /* la fiche reste ouverte pour une autre DLC ; le poids de l'étiquette ne compte qu'une fois */
+  E.done.push({ L, mv }); E.kg = 0; openDlc(1); $("#sDlc .panel").scrollTop = 0;
 }
 $("#dOk").onclick = () => {
   const E = S.dlc, dlc = $("#dDate").value, q = dQty(); if (!E) return;
@@ -1740,6 +1748,8 @@ $("#dOk").onclick = () => {
 $("#dQty").addEventListener("input", renderDlc);
 ["input", "change"].forEach(ev => $("#dDate").addEventListener(ev, renderDlc));
 function kScan() { S.kCam = true; camStart(code => handleScan(code)); }
+$("#dEnd").onclick = closeSheets;
+$("#dNext").onclick = kScan;
 $("#kCam").onclick = kScan;
 $("#kPick").onclick = () => { S.kCam = false; openScanPick("", ""); };
 $("#kq").addEventListener("input", e => { S.kq = e.target.value; renderStocks(); });
@@ -1770,7 +1780,7 @@ function dlcRow(L) {
   if (S.kOpen === key) {
     const row = el("div", "row");
     const f = el("button", null, "Corriger");
-    f.onclick = () => { S.dlc = { p: { id: L.pid, name: L.name }, store: L.store, kg: 0, lines: [], line: L }; openDlc(Math.max(0, L.q)); };
+    f.onclick = () => { S.dlc = { p: { id: L.pid, name: L.name }, store: L.store, kg: 0, done: [], line: L }; openDlc(Math.max(0, L.q)); };
     const x = el("button", null, "Retirer"); x.style.color = "var(--danger)";
     x.onclick = () => stockDrop(L.store, L.key, "Retiré · " + L.name + " · DLC " + dlcTxt(L.dlc));
     row.append(f, x); r.append(row);
