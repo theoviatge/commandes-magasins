@@ -111,8 +111,8 @@ main { flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; padding-blo
 .cartbar button.empty-bon { background: var(--line); color: var(--muted); }
 .cartbar .cnt { font-size: .95rem; flex: 1; text-align: left; }
 .cartbar .tot { font: 600 1.05rem/1 var(--f-num); }
-nav.tabs { flex: none; display: grid; grid-template-columns: repeat(5, 1fr); background: var(--surface); border-top: 1px solid var(--line); padding-block: 4px; }
-nav.tabs button { border: 0; background: none; padding: 8px 2px 6px; display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: .78rem; color: var(--muted); letter-spacing: .02em; }
+nav.tabs { flex: none; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); background: var(--surface); border-top: 1px solid var(--line); padding: 4px max(4px, env(safe-area-inset-right, 0px)) 4px max(4px, env(safe-area-inset-left, 0px)); }
+nav.tabs button { border: 0; background: none; padding: 8px 0 6px; display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: clamp(.6rem, 2.7vw, .78rem); color: var(--muted); }
 nav.tabs svg { width: 22px; height: 22px; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 nav.tabs button[aria-current="page"] { color: var(--accent); font-weight: 700; }
 
@@ -274,6 +274,29 @@ table.rec tr.pn td { font-weight: 700; padding-top: 12px; border-bottom: 0; font
 .salert .row { justify-content: center; flex-wrap: wrap; }
 .salert .btn.danger { background: var(--danger); color: #fff; }
 .cmdbox { border: 2px solid var(--accent); }
+/* stocks : une ligne par DLC, rouge = dépassée ou aujourd'hui, orange = 2 jours ou moins */
+.stores { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.stores button { border: 1px solid var(--line); background: var(--surface); border-radius: 12px; padding: 12px 8px; font-weight: 700; display: flex; flex-direction: column; align-items: center; min-width: 0; }
+.stores button small { font-weight: 400; font-size: .78rem; color: var(--muted); }
+.stores button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.stores button[aria-pressed="true"] small { color: inherit; }
+.dlc { border-radius: 10px; border-left: 5px solid #2f7d4f; background: var(--bg); }
+.dlc.soon { border-left-color: var(--money); background: rgb(201 138 12 / .16); }
+.dlc.late { border-left-color: var(--danger); background: rgb(200 60 50 / .14); }
+.dlc .dhead { display: flex; gap: 10px; align-items: center; width: 100%; border: 0; background: none; text-align: left; padding: 10px; }
+.dlc .dhead > span:first-child { flex: 1; min-width: 0; }
+.dlc .dhead b { display: block; }
+.dlc .dhead small { color: var(--muted); }
+.dlc.late .dhead small { color: var(--danger); font-weight: 700; }
+.dlc .dq { font: 600 1.05rem var(--f-num); text-align: right; white-space: nowrap; }
+.dlc .dq small { display: block; font-size: .78rem; font-weight: 500; }
+.dlc .row { padding: 0 10px 10px; gap: 8px; }
+.dlc .row button { border: 1px solid var(--line); background: var(--surface); border-radius: 10px; padding: 10px 6px; font-weight: 700; }
+.dlcpick { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.dlcpick button { border: 2px solid var(--line); background: var(--surface); border-radius: 12px; padding: 12px 8px; font-weight: 700; }
+.dlcpick button small { display: block; font-weight: 400; color: var(--muted); }
+.stepper { display: grid; grid-template-columns: 60px 1fr 60px; gap: 8px; }
+.stepper button { border: 1px solid var(--line); background: var(--surface); border-radius: 10px; font: 600 1.5rem var(--f-num); }
 </style>
 
 </head>
@@ -334,6 +357,22 @@ table.rec tr.pn td { font-weight: 700; padding-top: 12px; border-bottom: 0; font
       <p class="hint">Un fichier avec le détail par client (produit, lot, poids, prix) et le total de chacun, à envoyer pour te faire payer.</p>
     </section>
 
+    <section class="view" id="v-stocks" hidden>
+      <div class="modehead"><h2>Stocks</h2><span class="label" id="kSub"></span></div>
+      <div class="field"><span class="label">Magasin</span><div class="stores" id="kStores"></div></div>
+      <p class="hint" id="kNone">Choisis d'abord le magasin.</p>
+      <div class="view" id="kZone" hidden>
+        <div class="seg ctab" id="kMode" role="toolbar" aria-label="Que fait un scan"><button data-m="in">Entrée</button><button data-m="sold">Vendu</button><button data-m="trash">Jeté</button></div>
+        <button class="btn primary camgo" id="kCam" type="button"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg><span id="kCamLbl"></span></button>
+        <button class="btn" id="kPick" type="button">Choisir le produit sans code-barres</button>
+        <p class="hint" id="kHelp"></p>
+        <div class="card" id="kUrgent" hidden></div>
+        <input type="search" class="search" id="kq" placeholder="Chercher dans le stock" aria-label="Chercher dans le stock" autocomplete="off">
+        <div class="list" id="kList"></div>
+        <p class="hint" id="kOut"></p>
+      </div>
+    </section>
+
     <section class="view" id="v-bilan" hidden>
       <div class="row" style="align-items:center">
         <div class="seg" role="group" aria-label="Période" style="flex:none">
@@ -383,6 +422,7 @@ table.rec tr.pn td { font-weight: 700; padding-top: 12px; border-bottom: 0; font
     <button data-view="vente" aria-current="page"><svg viewBox="0 0 24 24"><path d="M3 7h11v9H3zM14 10h4l3 3v3h-7"/><circle cx="7" cy="18" r="2"/><circle cx="17" cy="18" r="2"/></svg>Vente</button>
     <button data-view="retour"><svg viewBox="0 0 24 24"><path d="M9 14L4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/></svg>Retour</button>
     <button data-view="commandes"><svg viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6z"/><path d="M9 11h7M9 15h7M9 7h4"/></svg>Commandes</button>
+    <button data-view="stocks"><svg viewBox="0 0 24 24"><path d="M4 5h16v15H4zM4 10h16M8 3v4M16 3v4"/><path d="M9 15l2 2 4-4"/></svg>Stocks</button>
     <button data-view="produits"><svg viewBox="0 0 24 24"><path d="M3 7l9-4 9 4-9 4z"/><path d="M3 7v10l9 4 9-4V7M12 11v10"/></svg>Produits</button>
     <button data-view="bilan"><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>Bilan</button>
   </nav>
@@ -436,6 +476,18 @@ table.rec tr.pn td { font-weight: 700; padding-top: 12px; border-bottom: 0; font
   </div>
 </div>
 
+<div class="sheet" id="sDlc" hidden>
+  <div class="panel">
+    <div class="sheet-head"><h2 id="dTitle">Produit</h2><button class="x" data-close aria-label="Fermer">×</button></div>
+    <div><span class="tag" id="dTag">Entrée</span> <span class="hint" id="dInfo"></span></div>
+    <div class="field" id="dQtyBox"><label class="label" for="dQty">Quantité</label><div class="stepper"><button type="button" id="dLess" aria-label="Un de moins">−</button><input id="dQty" class="big" style="text-align:center" inputmode="numeric" autocomplete="off"><button type="button" id="dMore" aria-label="Un de plus">+</button></div></div>
+    <div class="field" id="dKnownBox"><span class="label" id="dKnownLbl"></span><div class="dlcpick" id="dKnown"></div></div>
+    <div class="field" id="dQuickBox"><span class="label">Raccourcis</span><div class="dlcpick" id="dQuick" style="grid-template-columns:repeat(3,1fr)"></div></div>
+    <div class="field" id="dDateBox"><label class="label" for="dDate" id="dDateLbl">Autre DLC</label><input type="date" id="dDate"></div>
+    <button class="btn primary" id="dOk">Enregistrer</button>
+  </div>
+</div>
+
 <div class="sheet" id="sSync" hidden>
   <div class="panel">
     <div class="sheet-head"><h2>Synchronisation</h2><button class="x" data-close aria-label="Fermer">×</button></div>
@@ -458,7 +510,7 @@ table.rec tr.pn td { font-weight: 700; padding-top: 12px; border-bottom: 0; font
 
 <div class="sheet" id="sScan" hidden>
   <div class="panel">
-    <div class="sheet-head"><h2>Code-barres inconnu</h2><button class="x" data-close aria-label="Fermer">×</button></div>
+    <div class="sheet-head"><h2 id="scanTitle">Code-barres inconnu</h2><button class="x" data-close aria-label="Fermer">×</button></div>
     <p class="hint" id="scanInfo"></p>
     <div class="cats" id="scanCats" role="toolbar" aria-label="Rayons"></div>
     <div class="srow"><input type="search" class="search" id="scanQ" placeholder="Ou chercher par nom" aria-label="Chercher le produit" autocomplete="off"><button class="kbtn" data-vkb="scanQ" aria-label="Afficher le clavier" aria-pressed="false">⌨</button></div>
@@ -502,6 +554,7 @@ const S = {
   view: "vente", client: ls.get("cmd.client", ""), day: today(), cat: "Tout", q: "",
   lastLots: ls.get("cmd.lots", {}), lots: ls.get("cmd.activeLots", {}), outbox: ls.get("cmd.outbox", []), offline: false, flushing: false, pending: 0,
   entry: null, kpField: "eQty", openGrp: null, editing: null, pColor: 0, pq: "",
+  stocks: [], kStore: ls.get("cmd.kStore", ""), kMode: "in", kq: "", kOpen: "", dlc: null,
   cmd: null, affect: {}, cDay: "", cq: "", cCli: "", cTab: "todo", orders: [], cOpen: null,
   bPeriod: "semaine", bRef: today(), bClient: "", bLines: [], bLoading: false, bSeq: 0
 };
@@ -557,7 +610,7 @@ function setView(v) {
   $$("nav.tabs button").forEach(b => { if (b.dataset.view === v) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current"); });
   const backTo = v === "commandes" ? S.cmd : null;
   if (v !== "vente") S.cmd = null;
-  $("#v-saisie").hidden = !isSaisie(); $("#v-bilan").hidden = v !== "bilan"; $("#v-produits").hidden = v !== "produits"; $("#v-commandes").hidden = v !== "commandes";
+  $("#v-saisie").hidden = !isSaisie(); $("#v-bilan").hidden = v !== "bilan"; $("#v-produits").hidden = v !== "produits"; $("#v-commandes").hidden = v !== "commandes"; $("#v-stocks").hidden = v !== "stocks";
   document.body.classList.toggle("retour", v === "retour"); closeSheets(); $("#bonbar").hidden = !isSaisie() || !S.client;
   $("#main").scrollTop = 0; S.openGrp = null;
   if (v === "bilan") { if (!S.bClient && S.client) S.bClient = ""; loadBilan(); }
@@ -1271,9 +1324,9 @@ function isAlPais() {
 function alpaisPk(p) { return !isCoopef() && isAlPais() ? PRICE_KG_ALPAIS[p.id] || 0 : 0; }
 /* montant de l'étiquette de balance en centimes d'euro ; étiquettes en 24xxxxx (ex. chapon RAGT 2405585) : la balance code le prix en FRANCS */
 function labelCents(code) { const raw = parseInt(code.slice(7, 12), 10); return /^24/.test(code) ? Math.round(raw / 6.55957) : raw; }
-function labelKg(p, code, perKg) {
+function labelKg(p, code, perKg, tarif = coopefPk(p) || ragtPk(p) || solignacPk(p) || alpaisPk(p) || pfPk(p)) {
   if (!/^2\d{12}$/.test(code || "")) return null;
-  const cents = labelCents(code), pk = coopefPk(p) || ragtPk(p) || solignacPk(p) || alpaisPk(p) || pfPk(p) || perKg || p.price || PRICE_KG[p.id] || 0;
+  const cents = labelCents(code), pk = tarif || perKg || p.price || PRICE_KG[p.id] || 0;
   if (!(cents > 0) || !(pk > 0)) return null;
   return Math.round(cents * 1000 / pk) / 1000;
 }
@@ -1445,15 +1498,20 @@ function handleScan(code) {
   }
   if (code.length === 13 && /^\d+$/.test(code) && !eanOk(code)) { toast("Code " + code + " mal lu, rescanne l'étiquette", 4000); return; }
   if (alertOpen()) { toast("Touche d'abord un bouton du message à l'écran", 3000); return; }
-  if (!isSaisie()) { toast("Va dans Vente ou Retour pour scanner", 3000); return; }
-  if (!S.client) { toast("Choisis d'abord le client", 3000); return; }
+  if (S.view === "stocks") {
+    if (!S.kStore) { toast("Choisis d'abord le magasin", 3000); return; }
+    if (!$("#sDlc").hidden) { toast("Choisis d'abord la DLC du produit à l'écran", 3000); return; }
+  } else if (!isSaisie()) { toast("Va dans Vente ou Retour pour scanner", 3000); return; }
+  if (S.view !== "stocks" && !S.client) { toast("Choisis d'abord le client", 3000); return; }
   if (!$("#sBon").hidden) closeSheets();
   if (!$("#sEntry").hidden) { toast("Enregistre d'abord la saisie en cours", 3000); return; }
   const key = /^2\d{12}$/.test(code) ? code.slice(0, 7) : code;
   const f = findCode(key);
   if (!f) { openScanPick(code, key); return; }
-  quickAdd(f.p, code, f.price);
+  scanned(f.p, code, f.price);
 }
+/* un produit reconnu : ajouté au bon, ou au stock du magasin si on est dans l'onglet Stocks */
+function scanned(p, code, perKg) { if (S.view === "stocks") stockScan(p, code, perKg); else quickAdd(p, code, perKg); }
 /* ---------- camera scan: same codes as the Bluetooth scanner, read on the phone itself (works offline) ---------- */
 const CAM = { stream: null, timer: 0, busy: false, detector: null, zx: null, canvas: document.createElement("canvas"), onCode: null, last: "" };
 function loadZxing() {
@@ -1535,7 +1593,8 @@ document.addEventListener("visibilitychange", () => { if (document.visibilitySta
 let scanPending = null;
 function openScanPick(code, key) {
   scanPending = { code, key };
-  $("#scanInfo").textContent = "Le code " + code + " n'est relié à aucun produit. Choisis le produit une fois, l'appli s'en souviendra pour les prochaines étiquettes.";
+  $("#scanTitle").textContent = key ? "Code-barres inconnu" : "Choisir le produit";
+  $("#scanInfo").textContent = !key ? "Choisis le rayon, puis le produit." : "Le code " + code + " n'est relié à aucun produit. Choisis le produit une fois, l'appli s'en souviendra pour les prochaines étiquettes.";
   $("#scanQ").value = ""; S.scanCat = null; renderScanList(); openSheet("sScan");
 }
 function renderScanList() {
@@ -1547,7 +1606,7 @@ function renderScanList() {
     const r = el("button", "prow"), sw = el("span", "sw"), pn = el("span", "pn", p.name);
     sw.style.background = `var(--t${(p.color || 0) % NCOLORS})`; if (p.cat) pn.append(el("small", null, p.cat));
     r.append(sw, pn);
-    r.onclick = () => { const sp = scanPending; scanPending = null; closeSheets(); if (!sp) return; linkEan(p, sp.key); quickAdd(p, sp.code); };
+    r.onclick = () => { const sp = scanPending; scanPending = null; closeSheets(); if (!sp) return; linkEan(p, sp.key); scanned(p, sp.code); };
     box.append(r);
   });
 }
@@ -1556,6 +1615,192 @@ async function linkEan(p, key) {
   if (!key || codesOf(p).some(c => c.ean === key) || !S.db || S.readOnly) return;
   p.codes = codesOf(p).map(c => c.price > 0 ? { ean: c.ean, price: c.price } : { ean: c.ean }).concat({ ean: key });
   try { await tracked(S.db.collection("products").doc(p.id).update({ codes: p.codes })); toast("Code " + key + " relié à " + p.name); } catch {}
+}
+
+/* ---------- stocks par magasin et par DLC ----------
+   db "stocks" : un compteur par magasin + produit + DLC + téléphone, avec q (pièces), kg, u (pièces sans poids connu), sold, trash.
+   Chaque téléphone n'écrit que ses compteurs (q peut y être négatif) et le stock est leur somme : deux téléphones qui scannent en même temps ne s'écrasent pas. */
+const STORES = [["pechbonnieu", "Pechbonnieu"], ["rabastens", "Rabastens"], ["salvagnac", "Salvagnac"], ["puygouzon", "Puygouzon"]];
+const KMODE = { in: "Entrée", sold: "Vendu", trash: "Jeté" };
+const storeName = id => (STORES.find(s => s[0] === id) || ["", ""])[1];
+const kg3 = x => Math.round(x * 1000) / 1000;
+const addDays = n => { const d = pDay(today()); d.setDate(d.getDate() + n); return dayOf(d); };
+const daysTo = d => Math.round((pDay(d) - pDay(today())) / 86400000);
+const dlcTxt = d => pDay(d).toLocaleDateString("fr-FR", { weekday: "short", day: "numeric", month: "short", ...(Math.abs(daysTo(d)) > 90 ? { year: "numeric" } : {}) });
+const dlcIn = d => { const n = daysTo(d); return n < -1 ? "dépassée de " + -n + " jours" : n === -1 ? "dépassée d'hier" : n === 0 ? "aujourd'hui" : n === 1 ? "demain" : "dans " + n + " jours"; };
+const dlcCls = d => { const n = daysTo(d); return n <= 0 ? " late" : n <= 2 ? " soon" : ""; };
+function subscribeStocks() {
+  S.db.collection("stocks").limit(20000).onSnapshot(snap => {
+    S.stocks = snap.docs.map(d => d.data()).filter(x => x && x.store && x.pid && /^\d{4}-\d\d-\d\d$/.test(x.dlc || ""));
+    renderStocks();
+  }, () => {});
+}
+/* le stock d'un magasin : une ligne par produit et DLC, de la plus proche à la plus lointaine */
+function stockLines(store, pid) {
+  const m = new Map();
+  S.stocks.forEach(x => {
+    if (x.store !== store || (pid && x.pid !== pid)) return;
+    const k = x.pid + "|" + x.dlc, L = m.get(k) || { key: k, store, pid: x.pid, name: x.name, dlc: x.dlc, q: 0, kg: 0, u: 0 };
+    L.q += x.q || 0; L.kg += x.kg || 0; L.u += x.u || 0; m.set(k, L);
+  });
+  const names = new Map(S.products.map(p => [p.id, p.name]));
+  return [...m.values()].filter(L => L.q !== 0).map(L => ({ ...L, kg: Math.max(0, kg3(L.kg)), name: names.get(L.pid) || L.name }))
+    .sort((a, b) => a.dlc.localeCompare(b.dlc) || a.name.localeCompare(b.name, "fr"));
+}
+const stockQ = L => qTxt(L.q) + (Math.abs(L.q) > 1 ? " pièces" : " pièce");
+const stockKg = L => L.kg > 0 ? kgTxt(L.kg) + (L.u > 0 ? " + " + qTxt(L.u) + " sans poids" : "") : "";
+/* ajoute un mouvement {q, kg, u, sold, trash} au compteur de ce téléphone */
+function stockMove(L, mv) {
+  if (!S.db || S.readOnly) { toast("Non enregistré : cet appareil ne peut pas écrire.", 4000); return false; }
+  const id = [L.store, L.pid, L.dlc, ST.device].join("_"), r = ST.recs[K("stocks", id)], old = (r && r.data) || {};
+  const d = { store: L.store, pid: L.pid, name: L.name, dlc: L.dlc, by: ST.device, at: new Date().toISOString() };
+  ["q", "kg", "u", "sold", "trash"].forEach(k => d[k] = kg3((old[k] || 0) + (mv[k] || 0)));
+  S.db.collection("stocks").doc(id).set(d); return true;
+}
+const opposite = mv => Object.fromEntries(Object.entries(mv).map(([k, v]) => [k, -v]));
+/* sortie de n pièces : poids de l'étiquette s'il est connu, sinon poids moyen de la ligne */
+function outMove(L, n, kg) {
+  const u = Math.max(0, L.u), weighed = Math.max(0, L.q - u);
+  if (n >= L.q) return { q: -n, kg: -L.kg, u: -L.u };
+  const w = Math.min(n, weighed);
+  return { q: -n, kg: w ? -kg3(Math.min(L.kg, kg || L.kg / weighed * w)) : 0, u: -(n - w) };
+}
+function kDone(msg, undo) {
+  if (navigator.vibrate) try { navigator.vibrate(30); } catch {}
+  toast(msg, 7000, undo, S.kCam ? [["Scanner le suivant", kScan]] : []);
+}
+function takeOut(L, why, n, kg) {
+  const mv = { ...outMove(L, n, kg), [why]: n };
+  if (!stockMove(L, mv)) return;
+  kDone(KMODE[why] + " · " + L.name + " · DLC " + dlcTxt(L.dlc) + " · reste " + qTxt(L.q - n), () => stockMove(L, opposite(mv)));
+}
+function stockScan(p, code, perKg) {
+  const store = S.kStore, pq = pieceQty(p, code, perKg), n = pq > 0 ? pq : 1;
+  /* les étiquettes de ces magasins sont au tarif La Pause fermière */
+  const kg = pq === null ? labelKg(p, code, perKg, PRICE_KG_PF[p.id] || 0) || 0 : 0;
+  const lines = stockLines(store, p.id).filter(L => L.q > 0);
+  if (S.kMode !== "in") {
+    if (!lines.length) {
+      beep(true);
+      bigAlert("bad", "Pas dans le stock", p.name + " n'est pas dans le stock de " + storeName(store) + ".", [["OK", "primary"]]); return;
+    }
+    if (lines.length === 1 && lines[0].q >= n) { takeOut(lines[0], S.kMode, n, kg); return; }
+  }
+  S.dlc = { p, store, kg, mode: S.kMode, lines };
+  openDlc(n);
+}
+/* fiche DLC : entrée (choisir la DLC), sortie (de quelle DLC), ou correction d'une ligne */
+function openDlc(n) {
+  const E = S.dlc, inn = E.mode === "in", fix = E.mode === "fix";
+  $("#dTitle").textContent = E.p.name; $("#dTag").textContent = fix ? "Correction" : KMODE[E.mode];
+  $("#dInfo").textContent = storeName(E.store) + (E.kg ? " · " + kgTxt(E.kg) + (inn ? " lus sur l'étiquette" : "") : "");
+  $("#dQty").value = String(n);
+  const btn = (box, d, sub, fn) => { const b = el("button", null, dlcTxt(d)); b.type = "button"; b.append(el("small", null, sub)); b.onclick = fn; box.append(b); };
+  const kb = $("#dKnown"), qb = $("#dQuick"); kb.replaceChildren(); qb.replaceChildren();
+  $("#dKnownLbl").textContent = inn ? "DLC déjà utilisées" : "Quelle DLC est sur l'étiquette ?";
+  if (!fix) {
+    const known = E.lines.map(L => [L.dlc, qTxt(L.q) + " en stock · " + dlcIn(L.dlc), L]);
+    /* la dernière DLC notée dans ce magasin sert souvent pour toute une livraison */
+    const last = ls.get("cmd.kLast", {});
+    if (inn && last.day === today() && last.store === E.store && !known.some(k => k[0] === last.dlc)) known.push([last.dlc, "dernière DLC notée"]);
+    known.forEach(([d, sub, L]) => btn(kb, d, sub, () => inn ? saveIn(d) : saveOut(L)));
+    if (inn) [3, 5, 7, 10, 14, 21].forEach(x => btn(qb, addDays(x), "+ " + x + " jours", () => saveIn(addDays(x))));
+  }
+  $("#dKnownBox").hidden = !kb.children.length; $("#dQuickBox").hidden = !inn;
+  $("#dDateBox").hidden = $("#dOk").hidden = !(inn || fix);
+  $("#dDateLbl").textContent = fix ? "DLC" : "Autre DLC"; $("#dDate").value = fix ? E.line.dlc : "";
+  $("#toast").hidden = true; renderDlc(); openSheet("sDlc");
+}
+const dQty = () => { const v = $("#dQty").value.trim(); return /^\d{1,4}$/.test(v) ? +v : NaN; };
+function renderDlc() {
+  const E = S.dlc; if (!E) return;
+  const d = $("#dDate").value, ok = /^20\d\d-\d\d-\d\d$/.test(d), b = $("#dOk"), q = dQty();
+  b.disabled = !ok || !(q >= (E.mode === "fix" ? 0 : 1));
+  b.textContent = !ok ? "Choisis la DLC" : E.mode === "fix" ? "Enregistrer la correction" : daysTo(d) < 0 ? "DLC dépassée : enregistrer quand même" : "Enregistrer · DLC " + dlcTxt(d);
+}
+function saveIn(dlc) {
+  const E = S.dlc, q = dQty(); if (!E) return;
+  if (!(q >= 1)) { toast("Note la quantité"); return; }
+  /* le poids de l'étiquette est celui d'une pièce : les autres pièces sont comptées sans poids */
+  const L = { store: E.store, pid: E.p.id, name: E.p.name, dlc }, mv = { q, kg: E.kg || 0, u: E.kg ? q - 1 : q };
+  if (!stockMove(L, mv)) return;
+  ls.set("cmd.kLast", { day: today(), store: E.store, dlc }); S.dlc = null; closeSheets();
+  kDone("Entré · " + L.name + " · DLC " + dlcTxt(dlc) + " · " + (q > 1 ? q + " pièces" : E.kg ? kgTxt(E.kg) : "1 pièce"), () => stockMove(L, opposite(mv)));
+}
+function saveOut(L) {
+  const E = S.dlc, q = dQty(); if (!E) return;
+  if (!(q >= 1)) { toast("Note la quantité"); return; }
+  if (q > L.q) { toast("Il n'y en a que " + qTxt(L.q) + " avec cette DLC", 3500); return; }
+  S.dlc = null; closeSheets(); takeOut(L, E.mode, q, q === 1 ? E.kg : 0);
+}
+$("#dOk").onclick = () => {
+  const E = S.dlc, dlc = $("#dDate").value, q = dQty(); if (!E) return;
+  if (E.mode === "in") { saveIn(dlc); return; }
+  /* correction : on repart de la ligne telle qu'elle est maintenant, un autre téléphone a pu la changer */
+  const L = stockLines(E.store, E.p.id).find(x => x.dlc === E.line.dlc) || { ...E.line, q: 0, kg: 0, u: 0 };
+  const less = q < L.q ? outMove(L, L.q - q, 0) : { q: q - L.q, kg: 0, u: q - L.q };
+  const moves = [[L, less]];
+  if (dlc !== L.dlc && q > 0) {
+    const rest = { q, kg: kg3(L.kg + less.kg), u: L.u + less.u };
+    moves.push([L, opposite(rest)], [{ ...L, dlc }, rest]);
+  }
+  if (!moves.every(([l, mv]) => stockMove(l, mv))) return;
+  S.dlc = null; S.kOpen = ""; closeSheets();
+  toast("Corrigé · " + L.name + " · " + qTxt(q) + (q > 0 ? " · DLC " + dlcTxt(dlc) : ""), 7000, () => moves.forEach(([l, mv]) => stockMove(l, opposite(mv))));
+};
+["dLess", "dMore"].forEach((id, i) => $("#" + id).onclick = () => { $("#dQty").value = Math.max(S.dlc && S.dlc.mode === "fix" ? 0 : 1, (dQty() || 0) + (i ? 1 : -1)); renderDlc(); });
+$("#dQty").addEventListener("input", renderDlc);
+["input", "change"].forEach(ev => $("#dDate").addEventListener(ev, renderDlc));
+function kScan() { S.kCam = true; camStart(code => handleScan(code)); }
+$("#kCam").onclick = kScan;
+$("#kPick").onclick = () => { S.kCam = false; openScanPick("", ""); };
+$("#kq").addEventListener("input", e => { S.kq = e.target.value; renderStocks(); });
+$$("#kMode button").forEach(b => b.onclick = () => { S.kMode = b.dataset.m; renderStocks(); });
+/* une ligne DLC ; un toucher ouvre Vendu / Jeté / Corriger */
+function dlcRow(L, where, title) {
+  const key = where + L.key, r = el("div", "dlc" + dlcCls(L.dlc)), h = el("button", "dhead"), a = el("span"), q = el("span", "dq", stockQ(L)), kg = stockKg(L);
+  if (title) a.append(el("b", null, L.name), el("small", null, "DLC " + dlcTxt(L.dlc) + " · " + dlcIn(L.dlc)));
+  else a.append(el("b", null, "DLC " + dlcTxt(L.dlc)), el("small", null, dlcIn(L.dlc)));
+  if (kg) q.append(el("small", null, kg));
+  h.append(a, q); h.setAttribute("aria-expanded", String(S.kOpen === key));
+  h.onclick = () => { S.kOpen = S.kOpen === key ? "" : key; renderStocks(); };
+  r.append(h);
+  if (S.kOpen === key) {
+    const row = el("div", "row");
+    if (L.q > 0) ["sold", "trash"].forEach(m => { const b = el("button", null, KMODE[m] + " (1)"); b.onclick = () => { S.kCam = false; takeOut(L, m, 1, 0); }; row.append(b); });
+    const f = el("button", null, "Corriger");
+    f.onclick = () => { S.dlc = { p: { id: L.pid, name: L.name }, store: L.store, kg: 0, mode: "fix", lines: [], line: L }; openDlc(Math.max(0, L.q)); };
+    row.append(f); r.append(row);
+  }
+  return r;
+}
+function renderStocks() {
+  if (S.view !== "stocks") return;
+  if (!storeName(S.kStore)) S.kStore = "";
+  const sb = $("#kStores"); sb.replaceChildren();
+  STORES.forEach(([id, n]) => {
+    const late = stockLines(id).filter(L => L.q > 0 && daysTo(L.dlc) <= 2).length, b = el("button", null, n);
+    b.append(el("small", null, late ? late + " à écouler" : "rien d'urgent")); b.setAttribute("aria-pressed", String(S.kStore === id));
+    b.onclick = () => { S.kStore = id; S.kOpen = ""; ls.set("cmd.kStore", id); renderStocks(); }; sb.append(b);
+  });
+  $("#kNone").hidden = !!S.kStore; $("#kZone").hidden = !S.kStore; $("#kSub").textContent = "";
+  if (!S.kStore) return;
+  $$("#kMode button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.m === S.kMode)));
+  $("#kCamLbl").textContent = { in: "Scanner une entrée", sold: "Scanner un produit vendu", trash: "Scanner un produit jeté" }[S.kMode];
+  $("#kHelp").textContent = S.kMode === "in" ? "Scanne le produit, puis touche sa DLC : il est ajouté au stock." : "Scanne le produit : il est retiré du stock. S'il y a plusieurs DLC, l'appli demande laquelle.";
+  const all = stockLines(S.kStore), nq = norm(S.kq), pcs = all.reduce((s, L) => s + Math.max(0, L.q), 0);
+  $("#kSub").textContent = qTxt(pcs) + (pcs > 1 ? " pièces" : " pièce");
+  const urg = all.filter(L => L.q > 0 && daysTo(L.dlc) <= 2), ub = $("#kUrgent"); ub.hidden = !urg.length; ub.replaceChildren();
+  if (urg.length) { ub.append(el("h3", null, "À écouler en priorité")); urg.forEach(L => ub.append(dlcRow(L, "u|", true))); }
+  const prods = new Map(); all.filter(L => !nq || norm(L.name).includes(nq)).forEach(L => { if (!prods.has(L.pid)) prods.set(L.pid, []); prods.get(L.pid).push(L); });
+  const box = $("#kList"); box.replaceChildren();
+  if (!prods.size) box.append(el("div", "empty", all.length ? "Aucun produit ne correspond." : "Rien en stock à " + storeName(S.kStore) + " pour l'instant."));
+  prods.forEach(ls_ => {
+    const c = el("div", "card"); c.append(el("h3", null, ls_[0].name + (ls_.length > 1 ? " · " + qTxt(ls_.reduce((s, L) => s + L.q, 0)) + " en tout" : "")));
+    ls_.forEach(L => c.append(dlcRow(L, "p|", false))); box.append(c);
+  });
+  let sold = 0, trash = 0; S.stocks.forEach(x => { if (x.store === S.kStore && daysTo(x.dlc) >= -30) { sold += x.sold || 0; trash += x.trash || 0; } });
+  $("#kOut").textContent = sold || trash ? "Sorties (DLC de moins de 30 jours) : " + qTxt(sold) + (sold > 1 ? " vendus" : " vendu") + " · " + qTxt(trash) + (trash > 1 ? " jetés" : " jeté") + "." : "";
 }
 
 /* ---------- bilan: week (Monday to Sunday) or month ---------- */
@@ -1933,7 +2178,7 @@ $("#pDel").onclick = e => armed(e.currentTarget, "Toucher encore pour supprimer"
   try { await tracked(S.db.collection("products").doc(id).delete()); toast("Produit supprimé"); } catch (err) { dbError(err, "produit non supprimé"); }
 });
 
-function renderAll() { renderSync(); renderSaisie(); renderBilan(); renderProduits(); renderCommandes(); }
+function renderAll() { renderSync(); renderSaisie(); renderBilan(); renderProduits(); renderCommandes(); renderStocks(); }
 
 /* ---------- data ---------- */
 function subscribeLines() {
@@ -2179,7 +2424,7 @@ async function boot() {
   await loadStore(); seedProducts();
   if (setupFromLink()) setTimeout(() => toast("Synchro réglée sur ce téléphone, récupération des clients et produits…", 4000), 300);
   S.db = localDb; S.downloads = localDownloads; S.uid = ST.device; S.dbState = "ok";
-  subscribeProducts(); subscribeClients(); subscribeLots(); subscribeLines(); subscribeOrders(); subscribeAffect(); renderAll(); flush(); syncClients();
+  subscribeProducts(); subscribeClients(); subscribeLots(); subscribeLines(); subscribeOrders(); subscribeAffect(); subscribeStocks(); renderAll(); flush(); syncClients();
   if (!ST.url) showBanner("Appli prête, tout est gardé sur ce téléphone. Pour partager entre téléphones, touche « Synchro à régler » en haut.");
   scheduleSync(500);
 }
