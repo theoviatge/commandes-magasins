@@ -368,7 +368,8 @@ table.rec tr.pn td { font-weight: 700; padding-top: 12px; border-bottom: 0; font
         <input type="search" class="search" id="kq" placeholder="Chercher dans le récap" aria-label="Chercher dans le récap" autocomplete="off">
         <div class="list" id="kList"></div>
         <div class="view" id="kEnd">
-          <div class="row"><button class="btn primary" id="kXlsx">Exporter le récap (Excel)</button><button class="btn" id="kCopy">Copier le récap</button></div>
+          <button class="btn primary" id="kPdf">Feuille d'inventaire à imprimer (PDF)</button>
+          <div class="row"><button class="btn" id="kXlsx">Exporter le récap (Excel)</button><button class="btn" id="kCopy">Copier le récap</button></div>
           <button class="btn danger" id="kClear">Vider pour refaire le récap</button>
         </div>
       </div>
@@ -1731,8 +1732,8 @@ const dDesc = () => $("#dDesc").value.trim().replace(/\s+/g, " ");
 /* descriptions déjà utilisées pour ce produit (tous magasins), à retoucher d'un doigt ; gardées sur ce téléphone même quand le récap est vidé */
 function renderDescs() {
   const E = S.dlc, box = $("#dDescs"), m = new Map(); box.replaceChildren(); if (!E) return;
-  ((ls.get("cmd.kDescs", {}) || {})[E.p.id] || []).concat(S.stocks.filter(x => x.pid === E.p.id && x.desc).map(x => x.desc)).forEach(d => { if (!m.has(descKey(d))) m.set(descKey(d), d); });
-  [...m.values()].slice(0, 12).forEach(d => {
+  sheetDescs(E.p.id).concat((ls.get("cmd.kDescs", {}) || {})[E.p.id] || [], S.stocks.filter(x => x.pid === E.p.id && x.desc).map(x => x.desc)).forEach(d => { if (!m.has(descKey(d))) m.set(descKey(d), d); });
+  [...m.values()].slice(0, 16).forEach(d => {
     const b = el("button", null, d), on = descKey(d) === descKey(dDesc()); b.type = "button"; b.style.fontFamily = "inherit";
     if (on) { b.style.background = "var(--accent)"; b.style.color = "var(--accent-ink)"; } b.setAttribute("aria-pressed", String(on));
     b.onclick = () => { $("#dDesc").value = on ? "" : d; renderDescs(); }; box.append(b);
@@ -1807,6 +1808,169 @@ $("#kCopy").onclick = () => {
   byName(S.kStore).forEach(L => { if (L.pid !== last) { out.push("", L.name); last = L.pid; } out.push(" - " + (L.desc ? L.desc + " · " : "") + (L.dlc ? "DLC " + dlcFr(L.dlc) : "Sans DLC") + " : " + stockQ(L) + (stockKg(L) ? " (" + stockKg(L) + ")" : "") + (daysTo(L.dlc) < 0 ? " · DÉPASSÉE" : "")); });
   const txt = out.join("\n");
   try { navigator.clipboard.writeText(txt).then(() => toast("Récap copié"), () => fallbackCopy(txt)); } catch { fallbackCopy(txt); }
+};
+/* ---------- feuille d'inventaire à imprimer : même ordre et mêmes lignes que la feuille papier « Inventaire - PECHBONNIEU » (photos du 28/12) ----------
+   une ligne = [code, désignation, produits de l'appli, morceaux toujours imprimés, filtre sur la description] ; null = changement de page comme sur le papier */
+const P_ECH = [["Ech:", "Échine", /^ech/], ["Filet:", "Filet", /^filet/]];
+const pX = (...n) => n.map(k => ["x " + k, "x" + k, new RegExp("^x? ?" + k + "$")]);
+const INVENT = [
+  ["2MC", "MANCHON CONFIT", ["cana-manchons-de-canard-confits-x2"]],
+  ["AIGUC", "AIGUILLETTES CANARD", ["cana-aiguillettes-de-canard"]],
+  ["AILP", "AILERON DE POULET", ["vola-aileron-de-poulet"]],
+  ["AND", "ANDOUILLES", ["char-andouilles"]],
+  ["ARP", "ARAIGNEE", []],
+  ["ASC", "PLATEAU DE CHARCUTERIE", ["char-plateau-de-charcuterie"]],
+  ["BLAP", "BLANC DE POULET", ["vola-blanc-de-poulet"]],
+  ["BOU", "BOUDIN", ["char-boudin-a-la-viande"]],
+  ["CAR", "CANE", ["vola-cane-evisceree-avec-abats"]],
+  ["CC", "CUISSES CONFITES", ["cana-cuisse-de-canard-confite"]],
+  ["CCC", "COU DE CANARD CONFIT", ["cana-cou-de-canard-confit"]],
+  ["CF", "COU FARCI", ["cana-cou-farci-au-foie-gras"]],
+  ["CHIN", "CHIPOLATAS", ["char-chipolatas"], pX(4, 7)],
+  ["CHIS", "CHIPOLATAS SECHEE", ["char-chipolatas-sechees", "a-chipo-sechee-piece"]],
+  ["COC", "CONFIT de PORC", ["char-confit-de-cochon", "char-joue-de-porc-confit", "char-langue-de-porc-confit"],
+    [["Langue", /^langue/], ["Joue", /^joue/], ["Cœur", /^(cœur|coeur)/], ["Rognon", /^rognon/], ["Museau", /^museau/], ["Oreille", /^oreille/], ["Couennes", /^couenn?e/], ["Travers", /^travers/], ["Pied", /^pied/]].map(([n, re]) => [n, n === "Couennes" ? "Couenne" : n, re])],
+  ["COEC", "CŒURS DE CANARD", ["cana-coeur-de-canard"]],
+  ["COP", "COPPA", ["char-coppa"]],
+  ["COT", "COTE DE PORC", ["char-cotelettes-de-porc"], P_ECH],
+  ["COTC", "COTE DE CANARD", ["cana-cote-de-canard"]],
+  ["CPF", "COUENNES", ["char-couenne"]],
+  null,
+  ["CS", "CHAIR A SAUCISSE", ["char-chair-a-saucisse"]],
+  ["CUIC", "CUISSE FRAICHE CANARD", ["cana-cuisse-de-canard-fraiche"]],
+  ["CUIP", "CUISSE DE POULET", ["vola-cuisse-de-poulet"]],
+  ["CUIPI", "CUISSE DE PINTADE", ["vola-cuisse-de-pintade"]],
+  ["FGFC", "FG FRAIS DE CANARD", ["cana-foie-gras-frais", "cana-foie-gras-frais-deveine"]],
+  /* la boule n'est rangée en petits ou gros que si la description le dit ; sinon elle sort en bas, hors feuille */
+  ["FGMC", "FG MI CUIT - \"petits\"", ["cana-foie-gras-mi-cuit-boule"], null, /^petit/],
+  ["FGMC", "FG MI-CUIT \"gros\"", ["cana-foie-gras-mi-cuit-boule"], null, /^gros/],
+  ["FGMC", "FG MI CUIT \"Boudin\"", ["cana-foie-gras-mi-cuit"]],
+  ["TFGMC", "FG MI-CUIT \"EN TRANCHE\"", ["cana-foie-gras-mi-cuit-tranche"]],
+  ["FM", "FILET MIGNON", ["char-filet-mignon"]],
+  ["FRC", "FRITON DE CANARD", ["cana-friton-de-canard"]],
+  ["FV", "FOIE DE VOLAILLES", ["vola-foie-de-volaille", "vola-foies-de-volaille"]],
+  ["GAL", "GALANTINE DE VOLAILLE", ["char-galantine-de-volaille"]],
+  ["GC", "GESIERS CONFITS", ["cana-gesiers-de-canard-confits"]],
+  ["GRI", "CARBONNADE", ["char-carbonnade"]],
+  ["JAR", "JARRET DE PORC", ["char-jarret-de-porc"]],
+  ["JBL", "JAMBON BLANC", ["char-jambon-blanc"]],
+  ["JT", "JAMBON DE PAYS", ["char-jambon-de-pays-en-tranche"]],
+  ["LARD", "LARDONS", ["char-lardon"]],
+  ["MAGC", "MAGRET DE CANARD", ["cana-magret-frais"]],
+  ["MERG", "PREPARATION TYPE \"MERGUEZ\" Fraîche", ["char-preparation-type-merguez"], pX(4, 7)],
+  ["MES", "MERGUEZ SECHEE", ["char-preparation-type-merguez-sechees", "a-merguez-sechee-piece"]],
+  ["MSE", "MAGRET SECHE ENTIER", ["char-magret-seche-entier"]],
+  ["MST", "MAGRET SECHE TRANCHE", ["char-magret-seche-pretranche"]],
+  ["PC", "PATE DE CANARD", ["char-pate-de-canard"]],
+  ["PCA", "PATE DE CAMPAGNE", ["char-pate-de-campagne"]],
+  ["PCF", "PATE DE PORC AU FG", ["char-pate-de-porc-au-foie-gras"]],
+  ["PIED", "PIED DE PORC", ["char-pied-de-porc"]],
+  null,
+  ["PIR", "PINTADE A ROTIR|Mettre une DLC comme SOLIGNAC", ["vola-pintade-evisceree-avec-abats"]],
+  ["PLR", "POULET A ROTIR|Mettre une DLC comme SOLIGNAC", ["vola-poulet-eviscere-avec-abats"]],
+  ["PTR", "POITRINE TRANCHEE", ["char-poitrine-de-porc-tranchee"]],
+  ["QJT", "QUART DE JAMBON PAYS", ["char-quart-de-jambon-de-pays"]],
+  ["RILC", "RILLETTES DE CANARD", ["cana-rillettes-de-canard"]],
+  ["ROT", "ROTI DE PORC", ["char-roti-de-porc"], P_ECH],
+  ["ROTC", "ROTI PORC CUIT tranché", ["char-roti-de-porc-cuit"], pX(4, 6)],
+  ["RPT", "ROTI DE PORC TRANCHE", ["char-roti-de-porc-en-tranche"], P_ECH],
+  ["SAUC", "SAUCISSE DE CANARD", ["char-saucisse-de-canard"]],
+  ["SAUP", "SAUCISSE DE PORC", ["char-saucisse-pur-porc"]],
+  ["SFG", "SAUCISSE DE PORC AU FG", ["char-saucisse-de-porc-au-foie-gras"]],
+  ["SFI", "SAUCISSE FINE", ["char-saucisse-pur-porc-fine"]],
+  /* codes finissant par U = à l'unité = pas sous vide : produits « (pièce) » de l'appli ; au kilo = sous vide */
+  ...[["SAS", "SAUCISSE SECHE PORC", "saucisse-seche-de-porc"], ["SC", "SAUCISSON DE CANARD", "saucisson-de-canard"], ["SPP", "SAUCISSON DE PORC", "saucisson-de-porc"], ["SSC", "SAUCISSE SECHE DE CANARD", "saucisse-seche-de-canard"], ["SSF", "SAUCISSE SECHE FOIE", "saucisse-seche-de-foie"]]
+    .flatMap(([c, n, p]) => [[c, n + " - SOUS Vide", ["char-" + p]], [c + "U", n + " - PAS s/ vide", ["a-" + p + "-piece"]]]),
+  ["SUPPI", "SUPREME DE PINTADE", ["vola-supreme-de-pintade"]],
+  ["TJ", "TALON DE JAMBON BLANC", ["char-talon-de-jambon-blanc"]],
+  ["TJ", "TALON DE JAMBON de PAYS", ["char-talon-de-jambon-de-pays"]],
+  ["TRA", "TRAVERS DE PORC", ["char-travers-de-porc"]],
+  ["VEN", "VENTRECHE SECHEE", ["char-ventreche-plate-ou-roulee"], null, /^(?!.*(tranch|roul))/],
+  ["", "VENTRECHE SECHEE ROULEE - tranchee", ["char-ventreche-plate-ou-roulee"], null, /tranch|roul/]
+];
+/* précision donnée par le produit lui-même quand plusieurs produits partagent une ligne de la feuille */
+const PID_DESC = { "char-joue-de-porc-confit": "Joue", "char-langue-de-porc-confit": "Langue", "cana-foie-gras-frais-deveine": "dénervé", "a-chipo-sechee-piece": "pièce", "a-merguez-sechee-piece": "pièce" };
+/* morceaux de la feuille proposés en boutons dans la fiche DLC */
+const sheetDescs = pid => pid === "cana-foie-gras-mi-cuit-boule" ? ["Petits", "Gros"] : pid === "char-ventreche-plate-ou-roulee" ? ["Tranche", "Morceau"] : ((INVENT.find(r => r && r[3] && r[2][0] === pid) || [])[3] || []).map(x => x[1]);
+/* le récap d'un magasin rangé sur la feuille : {rows: [{code, name, subs: [{lbl, q, dlc}]} | null], extra: [même forme, produits absents de la feuille]} */
+function inventory(store) {
+  const all = stockLines(store).map(L => ({ L, d: L.desc || PID_DESC[L.pid] || "", used: false }));
+  const subs = list => { const m = new Map(); list.forEach(x => { const k = descKey(x.lbl) + "|" + x.L.dlc, o = m.get(k); if (o) o.q += x.L.q; else m.set(k, { lbl: x.lbl, q: x.L.q, dlc: x.L.dlc || "sans" }); }); return [...m.values()]; };
+  const rows = INVENT.map(r => {
+    if (!r) return null;
+    const [code, name, pids, parts, re] = r, mine = all.filter(x => !x.used && pids.includes(x.L.pid) && (!re || re.test(norm(x.d))));
+    mine.forEach(x => x.used = true);
+    const out = [];
+    (parts || []).forEach(([lbl, , pre]) => { const l = mine.filter(x => !x.part && pre.test(norm(x.d))); l.forEach(x => x.part = true); out.push(...(l.length ? subs(l.map(x => ({ L: x.L, lbl }))) : [{ lbl }])); });
+    out.push(...subs(mine.filter(x => !x.part).map(x => ({ L: x.L, lbl: re && !/morceau/.test(norm(x.d)) ? "" : x.d || (parts ? "non précisé" : "") }))));
+    return { code, name, subs: out.length ? out : [{ lbl: "" }] };
+  });
+  const ex = new Map(); all.filter(x => !x.used).sort((a, b) => a.L.name.localeCompare(b.L.name, "fr")).forEach(x => { if (!ex.has(x.L.pid)) ex.set(x.L.pid, []); ex.get(x.L.pid).push({ L: x.L, lbl: x.d }); });
+  return { rows, extra: [...ex.values()].map(l => ({ code: "", name: l[0].L.name, subs: subs(l) })) };
+}
+/* petit PDF écrit sans bibliothèque (marche hors ligne) : pages A4 faites de textes Helvetica et de traits ; y part du haut */
+function pdfBlob(pages) {
+  const cp = { "œ": 0x9C, "Œ": 0x8C, "’": 0x92, "–": 0x96, "€": 0x80, "…": 0x85 };
+  const enc = t => [...String(t)].map(c => { const n = cp[c] || c.codePointAt(0), b = n < 256 ? n : 63; return b > 126 || b < 32 || "()\\".includes(c) ? "\\" + b.toString(8).padStart(3, "0") : String.fromCharCode(b); }).join("");
+  const n2 = v => (Math.round(v * 100) / 100).toString(), objs = [], add = s => objs.push(s);
+  add("<< /Type /Catalog /Pages 2 0 R >>");
+  add("<< /Type /Pages /Count " + pages.length + " /Kids [" + pages.map((_, i) => 5 + i * 2 + " 0 R").join(" ") + "] >>");
+  ["Helvetica", "Helvetica-Bold"].forEach(f => add("<< /Type /Font /Subtype /Type1 /BaseFont /" + f + " /Encoding /WinAnsiEncoding >>"));
+  pages.forEach((ops, i) => {
+    const s = ops.map(o => o.t != null ? "BT /F" + (o.b ? 2 : 1) + " " + o.s + " Tf " + n2(o.x) + " " + n2(842 - o.y) + " Td (" + enc(o.t) + ") Tj ET" : (o.w || 0.8) + " w " + n2(o.x1) + " " + n2(842 - o.y1) + " m " + n2(o.x2) + " " + n2(842 - o.y2) + " l S").join("\n");
+    add("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents " + (6 + i * 2) + " 0 R >>");
+    add("<< /Length " + s.length + " >>\nstream\n" + s + "\nendstream");
+  });
+  let out = "%PDF-1.4\n"; const off = [];
+  objs.forEach((o, i) => { off.push(out.length); out += (i + 1) + " 0 obj\n" + o + "\nendobj\n"; });
+  const x = out.length;
+  out += "xref\n0 " + (objs.length + 1) + "\n0000000000 65535 f \n" + off.map(o => String(o).padStart(10, "0") + " 00000 n \n").join("") + "trailer\n<< /Size " + (objs.length + 1) + " /Root 1 0 R >>\nstartxref\n" + x + "\n%%EOF";
+  return new Blob([out], { type: "application/pdf" });
+}
+function inventoryPdf(store) {
+  const { rows, extra } = inventory(store), n = storeName(store).toUpperCase(), X = [40, 92, 242, 352, 555], SUB = 13, PAD = 5, BOTTOM = 790;
+  const cx = document.createElement("canvas").getContext("2d"), width = (t, s, b) => { cx.font = (b ? "bold " : "") + s + "px Helvetica, Arial, sans-serif"; return cx.measureText(t).width; };
+  const pages = []; let ops, y, top;
+  const text = (t, x, yy, s, b, al, max) => { while (max && t.length > 1 && width(t, s, b) > max) t = t.slice(0, -1); const w = al ? width(t, s, b) : 0; ops.push({ t, s, b, x: al === "c" ? x - w / 2 : al === "r" ? x - w : x, y: yy }); };
+  const line = (x1, y1, x2, y2, w) => ops.push({ x1, y1, x2, y2, w });
+  const close = () => { if (y > top) X.forEach(x => line(x, top, x, y)); };
+  const newPage = () => {
+    if (ops) close();
+    ops = []; pages.push(ops); y = 40;
+    if (pages.length === 1) { text("Inventaire - " + n, 40, 56, 18, true); text("Date : " + today().split("-").reverse().join("/") + " à " + new Date().toTimeString().slice(0, 5).replace(":", " h "), 555, 56, 11, false, "r"); y = 72; }
+    top = y; line(X[0], y, X[4], y);
+    [["CODE", 0], ["Qté en rayon et CF", 1], ["DLC", 2], ["Désignation du Produit", 3]].forEach(([t, i]) => text(t, (X[i] + X[i + 1]) / 2, y + 13, 9, true, "c"));
+    y += 19; line(X[0], y, X[4], y);
+  };
+  const row = r => {
+    const names = r.name.split("|"), h = Math.max(r.subs.length, names.length) * SUB + PAD;
+    if (y + h > BOTTOM) newPage();
+    const mid = y + h / 2;
+    text(r.code, (X[0] + X[1]) / 2, mid + 3, 9, false, "c");
+    names.forEach((t, i) => text(t, X[3] + 4, mid + 3 + (i - (names.length - 1) / 2) * 11, i ? 8 : 9, false, "", X[4] - X[3] - 8));
+    const sh = h / r.subs.length;
+    r.subs.forEach((s, i) => {
+      const yy = y + sh * (i + 0.5) + 3.5;
+      if (i) line(X[1], y + sh * i, X[3], y + sh * i, 0.3);
+      if (s.lbl) text(s.lbl, X[1] + 4, yy, 8.5, false, "", 95);
+      if (s.q != null) { text(qTxt(s.q), X[2] - 8, yy, 11, true, "r"); text(s.dlc === "sans" ? "Sans DLC" : dlcFr(s.dlc), (X[2] + X[3]) / 2, yy, 10, false, "c"); }
+    });
+    y += h; line(X[0], y, X[4], y);
+  };
+  newPage();
+  rows.forEach(r => r ? row(r) : newPage());
+  if (extra.length) {
+    close();
+    if (y + 60 > BOTTOM) newPage(); else { y += 16; text("Produits notés qui ne sont pas sur la feuille", X[0], y, 10, true); y += 6; top = y; line(X[0], y, X[4], y); }
+    extra.forEach(row);
+  }
+  close();
+  pages.forEach((p, i) => { ops = p; text("page " + (i + 1) + " / " + pages.length + " - INVENTAIRE PF " + n + " - FERME LACAS", 40, 815, 9, false); });
+  return pdfBlob(pages);
+}
+$("#kPdf").onclick = async () => {
+  try { await S.downloads.save({ filename: "Inventaire " + storeName(S.kStore) + " " + today().split("-").reverse().join("-") + ".pdf", data: inventoryPdf(S.kStore) }); }
+  catch (e) { if (e && e.code !== "declined") toast("Téléchargement impossible ici"); }
 };
 /* une ligne DLC ; un toucher ouvre Corriger / Retirer */
 function dlcRow(L) {
