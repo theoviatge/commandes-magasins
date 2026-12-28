@@ -491,7 +491,7 @@ table.rec tr.pn td { font-weight: 700; padding-top: 12px; border-bottom: 0; font
     <div class="field" id="dQtyBox"><label class="label" for="dQty">Quantité</label><div class="stepper"><button type="button" id="dLess" aria-label="Un de moins">−</button><input id="dQty" class="big" style="text-align:center" inputmode="numeric" autocomplete="off"><button type="button" id="dMore" aria-label="Un de plus">+</button></div></div>
     <button class="btn" id="dNone" type="button">Sans DLC</button>
     <div class="field" id="dKnownBox"><span class="label" id="dKnownLbl"></span><div class="dlcpick" id="dKnown"></div></div>
-    <div class="field" id="dQuickBox"><span class="label">Raccourcis</span><div class="dlcpick" id="dQuick" style="grid-template-columns:repeat(3,1fr)"></div></div>
+    <div class="field" id="dQuickBox"><span class="label">Dates à venir</span><div class="dlcpick" id="dQuick" style="grid-template-columns:repeat(3,1fr)"></div></div>
     <div class="field" id="dDateBox"><label class="label" for="dDate" id="dDateLbl">Autre DLC</label><input type="date" id="dDate"></div>
     <button class="btn primary" id="dOk">Enregistrer</button>
   </div>
@@ -1706,16 +1706,17 @@ function openDlc(n) {
   const kb = $("#dKnown"), qb = $("#dQuick"); kb.replaceChildren(); qb.replaceChildren();
   $("#dKnownLbl").textContent = "DLC déjà utilisées";
   if (!fix) {
-    const byDlc = new Map(); stockLines(E.store, E.p.id).filter(L => L.q > 0 && L.dlc).forEach(L => byDlc.set(L.dlc, (byDlc.get(L.dlc) || 0) + L.q));
+    const byDlc = new Map(); stockLines(E.store, E.p.id).filter(L => L.q > 0 && L.dlc && daysTo(L.dlc) >= 0).forEach(L => byDlc.set(L.dlc, (byDlc.get(L.dlc) || 0) + L.q));
     const known = [...byDlc].map(([d, q]) => [d, qTxt(q) + " déjà noté" + (q > 1 ? "s" : "")]);
     /* la dernière DLC notée dans ce magasin sert souvent pour toute une livraison */
     const last = ls.get("cmd.kLast", {});
-    if (last.day === today() && last.store === E.store && !known.some(k => k[0] === last.dlc)) known.push([last.dlc, "dernière DLC notée"]);
+    if (last.day === today() && daysTo(last.dlc) >= 0 && last.store === E.store && !known.some(k => k[0] === last.dlc)) known.push([last.dlc, "dernière DLC notée"]);
     known.forEach(([d, sub]) => btn(kb, d, sub, () => saveIn(d)));
-    [3, 5, 7, 10, 14, 21].forEach(x => btn(qb, addDays(x), "+ " + x + " jours", () => saveIn(addDays(x))));
+    /* seulement des dates à venir : aucun produit périmé en magasin (demande utilisateur 28/12) */
+    [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 14, 21, 30, 60].forEach(x => btn(qb, addDays(x), x === 1 ? "demain" : "+ " + x + " jours", () => saveIn(addDays(x))));
   }
   $("#dKnownBox").hidden = !kb.children.length; $("#dQuickBox").hidden = fix;
-  $("#dDateLbl").textContent = fix ? "DLC" : "Autre DLC"; $("#dDate").value = fix ? E.line.dlc : "";
+  $("#dDateLbl").textContent = fix ? "DLC" : "Autre DLC"; $("#dDate").value = fix ? E.line.dlc : ""; $("#dDate").min = today();
   $("#dDesc").value = fix ? E.line.desc : ""; renderDescs();
   const db = $("#dDone"); db.replaceChildren(); $("#dDoneBox").hidden = !E.done.length; $("#dNext").hidden = !S.kCam;
   E.done.forEach((x, i) => {
@@ -1747,8 +1748,10 @@ function renderDlc() {
   const E = S.dlc; if (!E) return;
   const d = $("#dDate").value, ok = /^20\d\d-\d\d-\d\d$/.test(d), b = $("#dOk"), q = dQty(), none = !!E.line && !E.line.dlc && !d;
   $("#dNone").hidden = !!E.line && !E.line.dlc;
-  b.disabled = !(ok || none) || !(q >= (E.line ? 0 : 1));
-  b.textContent = !(ok || none) ? "Choisis la DLC" : E.line ? "Enregistrer la correction" : daysTo(d) < 0 ? "DLC dépassée : enregistrer quand même" : "Enregistrer · " + dlcLbl(d);
+  /* une ligne déjà notée garde sa DLC même si elle est passée depuis */
+  const past = ok && daysTo(d) < 0 && !(E.line && E.line.dlc === d);
+  b.disabled = !(ok || none) || past || !(q >= (E.line ? 0 : 1));
+  b.textContent = !(ok || none) ? "Choisis la DLC" : past ? "Date déjà passée : choisis une date à venir" : E.line ? "Enregistrer la correction" : "Enregistrer · " + dlcLbl(d);
 }
 function saveIn(dlc) {
   const E = S.dlc, q = dQty(); if (!E) return;
