@@ -489,6 +489,7 @@ table.rec tr.pn td { font-weight: 700; padding-top: 12px; border-bottom: 0; font
       <div class="vkb" data-vkb-for="dDesc" data-upper hidden></div>
       <div class="lots" id="dDescs"></div></div>
     <div class="field" id="dQtyBox"><label class="label" for="dQty">Quantité</label><div class="stepper"><button type="button" id="dLess" aria-label="Un de moins">−</button><input id="dQty" class="big" style="text-align:center" inputmode="numeric" autocomplete="off"><button type="button" id="dMore" aria-label="Un de plus">+</button></div></div>
+    <button class="btn" id="dNone" type="button">Sans DLC</button>
     <div class="field" id="dKnownBox"><span class="label" id="dKnownLbl"></span><div class="dlcpick" id="dKnown"></div></div>
     <div class="field" id="dQuickBox"><span class="label">Raccourcis</span><div class="dlcpick" id="dQuick" style="grid-template-columns:repeat(3,1fr)"></div></div>
     <div class="field" id="dDateBox"><label class="label" for="dDate" id="dDateLbl">Autre DLC</label><input type="date" id="dDate"></div>
@@ -1635,16 +1636,20 @@ const kg3 = x => Math.round(x * 1000) / 1000;
 const addDays = n => { const d = pDay(today()); d.setDate(d.getDate() + n); return dayOf(d); };
 const daysTo = d => Math.round((pDay(d) - pDay(today())) / 86400000);
 const dlcTxt = d => pDay(d).toLocaleDateString("fr-FR", { weekday: "short", day: "numeric", month: "short", ...(Math.abs(daysTo(d)) > 90 ? { year: "numeric" } : {}) });
+/* dlc vide = produit noté sans DLC (longue conservation) */
+const dlcLbl = d => d ? "DLC " + dlcTxt(d) : "Sans DLC";
+const dlcFr = d => d ? d.split("-").reverse().join("/") : "";
 const dlcIn = d => { const n = daysTo(d); return n < -1 ? "dépassée de " + -n + " jours" : n === -1 ? "dépassée d'hier" : n === 0 ? "aujourd'hui" : n === 1 ? "demain" : "dans " + n + " jours"; };
 const dlcCls = d => { const n = daysTo(d); return n <= 0 ? " late" : n <= 2 ? " soon" : ""; };
 function subscribeStocks() {
   S.db.collection("stocks").limit(20000).onSnapshot(snap => {
-    S.stocks = snap.docs.map(d => d.data()).filter(x => x && x.store && x.pid && /^\d{4}-\d\d-\d\d$/.test(x.dlc || ""));
+    S.stocks = snap.docs.map(d => d.data()).filter(x => x && x.store && x.pid && /^(\d{4}-\d\d-\d\d)?$/.test(x.dlc));
     renderStocks();
   }, () => {});
 }
 /* deux écritures d'une même description (« Épaule », « epaule ») comptent comme une seule */
 const descKey = d => norm(d) ? slug(d) : "";
+const dlcOrd = (a, b) => (a.dlc || "9999").localeCompare(b.dlc || "9999");
 const lineKey = x => x.pid + "|" + x.dlc + "|" + descKey(x.desc);
 /* le stock d'un magasin : une ligne par produit, DLC et description, de la plus proche à la plus lointaine */
 function stockLines(store, pid) {
@@ -1656,14 +1661,14 @@ function stockLines(store, pid) {
   });
   const names = new Map(S.products.map(p => [p.id, p.name]));
   return [...m.values()].filter(L => L.q !== 0).map(L => ({ ...L, kg: Math.max(0, kg3(L.kg)), name: names.get(L.pid) || L.name }))
-    .sort((a, b) => a.dlc.localeCompare(b.dlc) || a.name.localeCompare(b.name, "fr") || a.desc.localeCompare(b.desc, "fr"));
+    .sort((a, b) => dlcOrd(a, b) || a.name.localeCompare(b.name, "fr") || a.desc.localeCompare(b.desc, "fr"));
 }
 const stockQ = L => qTxt(L.q) + (Math.abs(L.q) > 1 ? " pièces" : " pièce");
 const stockKg = L => L.kg > 0 ? kgTxt(L.kg) + (L.u > 0 ? " + " + qTxt(L.u) + " sans poids" : "") : "";
 /* ajoute un mouvement {q, kg, u} au compteur de ce téléphone */
 function stockMove(L, mv) {
   if (!S.db || S.readOnly) { toast("Non enregistré : cet appareil ne peut pas écrire.", 4000); return false; }
-  const id = [L.store, L.pid, L.dlc, ST.device].concat(descKey(L.desc) || []).join("_"), r = ST.recs[K("stocks", id)], old = (r && r.data) || {};
+  const id = [L.store, L.pid, L.dlc || "sans-dlc", ST.device].concat(descKey(L.desc) || []).join("_"), r = ST.recs[K("stocks", id)], old = (r && r.data) || {};
   const d = { store: L.store, pid: L.pid, name: L.name, dlc: L.dlc, by: ST.device, at: new Date().toISOString() };
   if (descKey(L.desc)) d.desc = L.desc;
   ["q", "kg", "u"].forEach(k => d[k] = kg3((old[k] || 0) + (mv[k] || 0)));
@@ -1701,7 +1706,7 @@ function openDlc(n) {
   const kb = $("#dKnown"), qb = $("#dQuick"); kb.replaceChildren(); qb.replaceChildren();
   $("#dKnownLbl").textContent = "DLC déjà utilisées";
   if (!fix) {
-    const byDlc = new Map(); stockLines(E.store, E.p.id).filter(L => L.q > 0).forEach(L => byDlc.set(L.dlc, (byDlc.get(L.dlc) || 0) + L.q));
+    const byDlc = new Map(); stockLines(E.store, E.p.id).filter(L => L.q > 0 && L.dlc).forEach(L => byDlc.set(L.dlc, (byDlc.get(L.dlc) || 0) + L.q));
     const known = [...byDlc].map(([d, q]) => [d, qTxt(q) + " déjà noté" + (q > 1 ? "s" : "")]);
     /* la dernière DLC notée dans ce magasin sert souvent pour toute une livraison */
     const last = ls.get("cmd.kLast", {});
@@ -1715,7 +1720,7 @@ function openDlc(n) {
   const db = $("#dDone"); db.replaceChildren(); $("#dDoneBox").hidden = !E.done.length; $("#dNext").hidden = !S.kCam;
   E.done.forEach((x, i) => {
     const r = el("div", "pline ed"), b = el("button", "del", "Retirer"); b.type = "button";
-    r.append(el("span", null, (x.L.desc ? x.L.desc + " · " : "") + "DLC " + dlcTxt(x.L.dlc) + " · " + stockQ(x.mv) + (x.mv.kg ? " · " + stockKg(x.mv) : "")), b);
+    r.append(el("span", null, (x.L.desc ? x.L.desc + " · " : "") + dlcLbl(x.L.dlc) + " · " + stockQ(x.mv) + (x.mv.kg ? " · " + stockKg(x.mv) : "")), b);
     b.onclick = () => { if (!stockMove(x.L, opposite(x.mv))) return; E.done.splice(i, 1); E.kg = E.kg || x.mv.kg; openDlc(1); $("#dDesc").value = x.L.desc; renderDescs(); };
     db.append(r);
   });
@@ -1740,9 +1745,10 @@ $("#dDesc").addEventListener("input", renderDescs);
 const dQty = () => { const v = $("#dQty").value.trim(); return /^\d{1,4}$/.test(v) ? +v : NaN; };
 function renderDlc() {
   const E = S.dlc; if (!E) return;
-  const d = $("#dDate").value, ok = /^20\d\d-\d\d-\d\d$/.test(d), b = $("#dOk"), q = dQty();
-  b.disabled = !ok || !(q >= (E.line ? 0 : 1));
-  b.textContent = !ok ? "Choisis la DLC" : E.line ? "Enregistrer la correction" : daysTo(d) < 0 ? "DLC dépassée : enregistrer quand même" : "Enregistrer · DLC " + dlcTxt(d);
+  const d = $("#dDate").value, ok = /^20\d\d-\d\d-\d\d$/.test(d), b = $("#dOk"), q = dQty(), none = !!E.line && !E.line.dlc && !d;
+  $("#dNone").hidden = !!E.line && !E.line.dlc;
+  b.disabled = !(ok || none) || !(q >= (E.line ? 0 : 1));
+  b.textContent = !(ok || none) ? "Choisis la DLC" : E.line ? "Enregistrer la correction" : daysTo(d) < 0 ? "DLC dépassée : enregistrer quand même" : "Enregistrer · " + dlcLbl(d);
 }
 function saveIn(dlc) {
   const E = S.dlc, q = dQty(); if (!E) return;
@@ -1751,15 +1757,18 @@ function saveIn(dlc) {
   const L = { store: E.store, pid: E.p.id, name: E.p.name, dlc, desc: dDesc() }, mv = { q, kg: E.kg || 0, u: E.kg ? q - 1 : q };
   if (!stockMove(L, mv)) return;
   keepDesc(L.pid, L.desc);
-  ls.set("cmd.kLast", { day: today(), store: E.store, dlc });
+  if (dlc) ls.set("cmd.kLast", { day: today(), store: E.store, dlc });
   if (navigator.vibrate) try { navigator.vibrate(30); } catch {}
   /* la fiche reste ouverte pour une autre DLC ; le poids de l'étiquette ne compte qu'une fois */
   E.done.push({ L, mv }); E.kg = 0; openDlc(1); $("#sDlc .panel").scrollTop = 0;
 }
-$("#dOk").onclick = () => {
-  const E = S.dlc, dlc = $("#dDate").value, q = dQty(); if (!E) return;
+$("#dOk").onclick = () => saveDlc($("#dDate").value);
+$("#dNone").onclick = () => saveDlc("");
+function saveDlc(dlc) {
+  const E = S.dlc, q = dQty(); if (!E) return;
   if (!E.line) { saveIn(dlc); return; }
   /* correction : on repart de la ligne telle qu'elle est maintenant, un autre téléphone a pu la changer */
+  if (!(q >= 0)) { toast("Note la quantité"); return; }
   const L = stockLines(E.store, E.p.id).find(x => x.key === E.line.key) || { ...E.line, q: 0, kg: 0, u: 0 };
   const less = q < L.q ? outMove(L, L.q - q) : { q: q - L.q, kg: 0, u: q - L.q };
   const moves = [[L, less]], desc = dDesc();
@@ -1769,8 +1778,8 @@ $("#dOk").onclick = () => {
   }
   if (!moves.every(([l, mv]) => stockMove(l, mv))) return;
   keepDesc(L.pid, desc); S.dlc = null; S.kOpen = ""; closeSheets();
-  toast("Corrigé · " + L.name + " · " + qTxt(q) + (q > 0 ? " · DLC " + dlcTxt(dlc) : ""), 7000, () => moves.forEach(([l, mv]) => stockMove(l, opposite(mv))));
-};
+  toast("Corrigé · " + L.name + " · " + qTxt(q) + (q > 0 ? " · " + dlcLbl(dlc) : ""), 7000, () => moves.forEach(([l, mv]) => stockMove(l, opposite(mv))));
+}
 ["dLess", "dMore"].forEach((id, i) => $("#" + id).onclick = () => { $("#dQty").value = Math.max(S.dlc && S.dlc.line ? 0 : 1, (dQty() || 0) + (i ? 1 : -1)); renderDlc(); });
 $("#dQty").addEventListener("input", renderDlc);
 ["input", "change"].forEach(ev => $("#dDate").addEventListener(ev, renderDlc));
@@ -1781,18 +1790,18 @@ $("#kCam").onclick = kScan;
 $("#kPick").onclick = () => { S.kCam = false; openScanPick("", ""); };
 $("#kq").addEventListener("input", e => { S.kq = e.target.value; renderStocks(); });
 $("#kClear").onclick = e => armed(e.currentTarget, "Toucher encore pour tout vider", () => stockDrop(S.kStore, "", "Récap de " + storeName(S.kStore) + " vidé"));
-const byName = store => stockLines(store).sort((a, b) => a.name.localeCompare(b.name, "fr") || a.desc.localeCompare(b.desc, "fr") || a.dlc.localeCompare(b.dlc));
+const byName = store => stockLines(store).sort((a, b) => a.name.localeCompare(b.name, "fr") || a.desc.localeCompare(b.desc, "fr") || dlcOrd(a, b));
 $("#kXlsx").onclick = async () => {
   const n = storeName(S.kStore), all = byName(S.kStore), d = today().split("-").reverse();
   const rows = [["Récap · " + n + " · " + d.join("/")], [], ["Produit", "Description", "DLC", "Quantité", "Poids (kg)", "Remarque"]];
-  all.forEach(L => rows.push([L.name, L.desc, L.dlc.split("-").reverse().join("/"), L.q, L.kg || null, [daysTo(L.dlc) < 0 ? "DLC dépassée" : "", L.kg > 0 && L.u > 0 ? qTxt(L.u) + " sans poids" : ""].filter(Boolean).join(" · ")]));
+  all.forEach(L => rows.push([L.name, L.desc, dlcFr(L.dlc) || "Sans DLC", L.q, L.kg || null, [daysTo(L.dlc) < 0 ? "DLC dépassée" : "", L.kg > 0 && L.u > 0 ? qTxt(L.u) + " sans poids" : ""].filter(Boolean).join(" · ")]));
   rows.push([], ["TOTAL", "", "", all.reduce((t, L) => t + L.q, 0), kg3(all.reduce((t, L) => t + L.kg, 0)) || null]);
   try { await S.downloads.save({ filename: "Recap " + n + " " + d.join("-") + ".xlsx", data: xlsxBlob([{ name: n, rows, bold: [0, 2, rows.length - 1], cols: [38, 24, 13, 11, 13, 24] }]) }); }
   catch (e) { if (e && e.code !== "declined") toast("Téléchargement impossible ici"); }
 };
 $("#kCopy").onclick = () => {
   const out = ["Récap · " + storeName(S.kStore) + " · " + today().split("-").reverse().join("/")]; let last = "";
-  byName(S.kStore).forEach(L => { if (L.pid !== last) { out.push("", L.name); last = L.pid; } out.push(" - " + (L.desc ? L.desc + " · " : "") + "DLC " + L.dlc.split("-").reverse().join("/") + " : " + stockQ(L) + (stockKg(L) ? " (" + stockKg(L) + ")" : "") + (daysTo(L.dlc) < 0 ? " · DÉPASSÉE" : "")); });
+  byName(S.kStore).forEach(L => { if (L.pid !== last) { out.push("", L.name); last = L.pid; } out.push(" - " + (L.desc ? L.desc + " · " : "") + (L.dlc ? "DLC " + dlcFr(L.dlc) : "Sans DLC") + " : " + stockQ(L) + (stockKg(L) ? " (" + stockKg(L) + ")" : "") + (daysTo(L.dlc) < 0 ? " · DÉPASSÉE" : "")); });
   const txt = out.join("\n");
   try { navigator.clipboard.writeText(txt).then(() => toast("Récap copié"), () => fallbackCopy(txt)); } catch { fallbackCopy(txt); }
 };
@@ -1800,7 +1809,7 @@ $("#kCopy").onclick = () => {
 function dlcRow(L) {
   const key = L.key, r = el("div", "dlc" + dlcCls(L.dlc)), h = el("button", "dhead"), a = el("span"), q = el("span", "dq", stockQ(L)), kg = stockKg(L);
   if (L.desc) a.append(el("b", null, L.desc));
-  a.append(el(L.desc ? "span" : "b", null, "DLC " + dlcTxt(L.dlc)), el("small", null, (L.desc ? " · " : "") + dlcIn(L.dlc)));
+  a.append(el(L.desc ? "span" : "b", null, dlcLbl(L.dlc)), el("small", null, L.dlc ? (L.desc ? " · " : "") + dlcIn(L.dlc) : ""));
   if (kg) q.append(el("small", null, kg));
   h.append(a, q); h.setAttribute("aria-expanded", String(S.kOpen === key));
   h.onclick = () => { S.kOpen = S.kOpen === key ? "" : key; renderStocks(); };
@@ -1810,7 +1819,7 @@ function dlcRow(L) {
     const f = el("button", null, "Corriger");
     f.onclick = () => { S.dlc = { p: { id: L.pid, name: L.name }, store: L.store, kg: 0, done: [], line: L }; openDlc(Math.max(0, L.q)); };
     const x = el("button", null, "Retirer"); x.style.color = "var(--danger)";
-    x.onclick = () => stockDrop(L.store, L.key, "Retiré · " + L.name + (L.desc ? " · " + L.desc : "") + " · DLC " + dlcTxt(L.dlc));
+    x.onclick = () => stockDrop(L.store, L.key, "Retiré · " + L.name + (L.desc ? " · " + L.desc : "") + " · " + dlcLbl(L.dlc));
     row.append(f, x); r.append(row);
   }
   return r;
